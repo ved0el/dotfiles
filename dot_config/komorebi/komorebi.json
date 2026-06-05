@@ -58,8 +58,8 @@
   "floating_applications": [
     {
       "kind": "Title",
-      "id": "Picture to picture",
-      "matching_strategy": "Equals"
+      "id": "Picture",
+      "matching_strategy": "StartsWith"
     },
     {
       "kind": "Title",
