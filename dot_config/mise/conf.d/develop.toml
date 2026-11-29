@@ -14,3 +14,7 @@ uv = "latest"
 # hence develop). Bootstrap part 2 starts it at login; it detaches and exits. Trust check off for
 # the whole package (user's call): 0.9.32+ ship without the npm provenance 0.7-0.9.x had.
 "npm:@agentmemory/agentmemory" = { version = "latest", trust_policy_excludes = ["@agentmemory/agentmemory"] }
+# Language server for Claude's typescript-lsp plugin (enabled with this profile in
+# .chezmoitemplates/claude-settings.json); the plugin finds it on PATH.
+"npm:typescript-language-server" = "latest"
+"npm:typescript" = "latest"

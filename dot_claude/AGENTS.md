@@ -8,18 +8,21 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`~/.claude/settings.json` is MERGED, not replaced.** `dot_claude/modify_settings.json` (a
   `chezmoi:modify-template`) merges the curated keys from `.chezmoitemplates/claude-settings.json`
   into the live file: objects merge one level deep with the curated entry winning,
-  `permissions.allow` is a union, `hooks` and scalars are replaced, live-only keys are kept.
+  `permissions.allow` and each `hooks` event are unions (a tool-installed hook such as herdr's
+  SessionStart survives a curated one on the same event), scalars are replaced, live-only keys
+  are kept.
   - Machine-local edits survive `cza`; a curated value Claude overwrote (e.g. a marketplace's
     `autoUpdate`) comes back.
-  - Deleting a curated entry does NOT delete it live — remove it by hand too.
+  - Deleting a curated entry, or changing a hook's command, does NOT delete the old one live —
+    remove it by hand too.
   - Output is sorted `toPrettyJson`; the first apply after Claude reorders keys shows `M`.
   - Never symlink it: Claude saves by rename, replacing the link.
 - The template is a template only so `statusLine.command` can branch per OS.
+- `/feedback` is off (`DISABLE_FEEDBACK_COMMAND` in the managed `env`): it uploads the whole
+  transcript, kept for years — client and internal file contents included.
 - **`permissions.allow` = read-only commands only, Bash + PowerShell twins.** An allow rule skips
   auto mode's safety check, and **rtk's hook returns `allow` for any command an allow rule matches**
   (with `Bash(git:*)` it auto-ran `git push --force`). No file-content readers either (rg, fd,
-- `/feedback` is off (`DISABLE_FEEDBACK_COMMAND` in the managed `env`): it uploads the whole
-  transcript, kept for years — client and internal file contents included.
   bat, cat, head, jq, yq, …): the Read/Edit secret-path denies (`~/.ssh`, `.env*`, gh/Claude
   tokens, Brave/Zen/agent-browser data) don't cover the shell. So: git/gh/mise/codegraph as
   read-only SUBCOMMANDS (`git status`, `gh pr view`, `mise ls`, `codegraph explore`, …), `ls`/`wc`/
@@ -35,9 +38,13 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`teammateMode: "in-process"`**: agent-team teammates stay in the lead's pane
   (no tmux here).
 - **`~/.claude/CLAUDE.md` is managed** (`dot_claude/CLAUDE.md`): the `@RTK.md` import (so rtk
-  finds it present) + the codegraph rule + the shell-tools rule (built-in Read/Grep/Glob first; rg/fd/… preferred if installed, never
+  finds it present) + the working rules (English by default, doc standards, `AGENTS.md` per
+  project, one scope per piece of information, replies, pasted text, model split, tool choice;
+  kept current by `nvd-rules-review`, below) + the
+  codegraph rule + the shell-tools rule (built-in Read/Grep/Glob first; rg/fd/… preferred if installed, never
   auto-allowed) + the browser rule (agent-browser, per-client profiles, policy, never Zen) + the desktop rule
   (agent-desktop has no policy, so the rule lists the apps it never drives). `RTK.md` stays rtk-written and machine-local.
+  It stays the user-level file: Claude Code reads no user-level `AGENTS.md`.
 
 ## Claude Code install
 - Bootstrap part 2 installs it only when `claude` is missing, with the official native one-liners
@@ -63,12 +70,18 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`false` in `enabledPlugins` = installed but OFF** (both loops ignore the value). To remove a
   plugin, delete its line AND `claude plugin uninstall` it. `ecc@ecc` and
   `cloudflare@cloudflare` are installed AND enabled everywhere like the rest; ECC's hooks run at
-  `ECC_HOOK_PROFILE=minimal` with GateGuard off (`ECC_GATEGUARD=off`), both in the managed `env`.
+  `ECC_HOOK_PROFILE=standard` with GateGuard off (`ECC_GATEGUARD=off`), both in the managed `env`;
+  its continuous-learning observer can't run on native Windows (it dies with the starting hook's
+  Job Object), so part 2's hourly `ecc-learn` task runs the analysis there (`dot_local/bin/executable_ecc-learn`,
+  idle gate off: Remote Control/ssh work looks idle); on Unix `dot_local/share/ecc-homunculus/config.json`
+  turns ECC's own observer on (60 min). The global bucket (sessions outside a git repo) is skipped.
   ECC's rules aren't in the plugin — copy only what a project needs:
   `cp -r ~/.claude/plugins/cache/ecc/ecc/*/rules/{common,<lang>} .claude/rules/ecc/`
   (never globally: ~4.4k tokens per session).
 - **Memory = agentmemory** (`agentmemory@agentmemory`, `develop` only: its hooks + MCP bridge run
-  `node`). It replaced claude-mem (part 2 uninstalls `claude-mem@thedotmack` once; `~/.claude-mem/`
+  `node`). **Plugin OFF for now (`false`)**: it hooked every tool call like ECC's observer and had
+  distilled nothing after 65 sessions; Claude's own memory + ECC instincts cover the job. The
+  server still starts at logon; `true` turns the plugin back on. It replaced claude-mem (part 2 uninstalls `claude-mem@thedotmack` once; `~/.claude-mem/`
   data is left alone). Two halves:
   - the **plugin** (hooks, MCP, skills) — marketplace install; `userConfig` URL/secret stay empty
     for the local server;
@@ -87,6 +100,14 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   - Diagnose: `agentmemory status --port <port>` / `doctor`; viewer = port + 2. Updating the
     server is the user's (`agentmemory upgrade` after a backup), never the bootstrap.
 
+- **LSP plugins:** `typescript-lsp` (develop) needs its server on PATH: mise
+  `npm:typescript-language-server` + `npm:typescript` (`develop.toml`). `csharp-lsp` is
+  machine-local, not curated: csharp-ls installs through a .NET SDK, and `lookPath "dotnet"` also
+  finds runtime-only boxes. On a C# box: `mise use -g dotnet@10 dotnet:csharp-ls@0.28.0` (0.29.0's
+  package lacks `DotnetToolSettings.xml`) and `claude plugin install csharp-lsp@claude-plugins-official`.
+  A language only one project uses gets its LSP plugin project-scoped there
+  (`claude plugin install <id> --scope project`), not here.
+
 ## Skills
 - Overlapping skills: keep the standard/official one (no `document-skills`; the claude.ai-synced
   `anthropic-skills:*` cover it).
@@ -99,12 +120,25 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   Claude never sees the skill**; `--copy` because Windows symlinks need elevation.
 - npx is mise's node, so skills are part of the **`develop` profile** (template-gated in both
   part 2s); on Unix the step tries PATH → `mise exec` → warn, on Windows a failure fails part 2.
-  `~/.claude/skills/` is not chezmoi-managed.
+  `~/.claude/skills/` is not chezmoi-managed, except `nvd-rules-review/` (`dot_claude/skills/`, below).
 - `skillOverrides` turns off unused `mattpocock/skills` entries. A repo whose skills would ALL be
   off is dropped instead (humanizer, find-skills, taste-skill; part 2 has a one-shot
   `skills remove` for them).
 - Update skills by hand: `npx -y skills update -g -y`. Remove a skill with `skills remove -g`, never `rm`
   — the lock (`~/.agents/.skill-lock.json`) would make `update` restore it.
+
+## Rules review
+- `dot_claude/skills/nvd-rules-review/` turns what sessions taught (auto-memory, agentmemory, ECC
+  instincts) and the first-party plugins of `claude-plugins-official` into a numbered proposal,
+  one target scope per item; it changes nothing the user hasn't approved.
+- The reminder is the curated SessionStart hook (`startup` only): `dot_claude/hooks/nvd-rules-review-due.ps1`
+  on Windows, `executable_nvd-rules-review-due.sh` on Unix, each OS-gated in `.chezmoiignore`. **Keep
+  the two in sync.** Due when `~/.local/state/nvd-rules-review/last-review` (per machine; the skill
+  writes it) is 30+ days old or missing, or once 5+ ECC instinct files are newer than it; silent
+  in agent-team teammates (`CLAUDE_CODE_SESSION_ATTENDED=0`). An instinct promoted to a rule moves
+  to `instincts/retired/`, so ECC stops injecting it into sessions.
+- No scheduler and no headless run: an unattended review would need the write/exec permissions
+  the read-only allow list forbids.
 
 ## Statusline
 - Windows uses `dot_claude/statusline.ps1` (one hidden `pwsh.exe`); Unix uses

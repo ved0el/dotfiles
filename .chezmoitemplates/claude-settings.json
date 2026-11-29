@@ -1,7 +1,7 @@
 {
   "env": {
     "PONYTAIL_DEFAULT_MODE": "ultra",
-    "ECC_HOOK_PROFILE": "minimal",
+    "ECC_HOOK_PROFILE": "standard",
     "ECC_GATEGUARD": "off",
     "DISABLE_FEEDBACK_COMMAND": "1",
     "AGENTMEMORY_URL": "http://localhost:{{ includeTemplate "agentmemory-port" . }}"
@@ -215,6 +215,18 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{ if eq .chezmoi.os "windows" }}pwsh -NoLogo -NoProfile -File \"{{ .chezmoi.homeDir }}/.claude/hooks/nvd-rules-review-due.ps1\"{{ else }}sh $HOME/.claude/hooks/nvd-rules-review-due.sh{{ end }}",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "teammateMode": "in-process",
@@ -224,7 +236,8 @@
   },
   "enabledPlugins": {
 {{- if .develop }}
-    "agentmemory@agentmemory": true,
+    "agentmemory@agentmemory": false,
+    "typescript-lsp@claude-plugins-official": true,
 {{- end }}
     "impeccable@impeccable": true,
     "ponytail@ponytail": true,

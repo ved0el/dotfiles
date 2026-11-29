@@ -147,6 +147,22 @@ if (-not $amTask -or $amTask.Actions[0].Execute -ne $amExe -or $amTask.Actions[0
 }
 {{ end -}}
 
+# ECC continuous learning: on Windows its observer is started by a hook and dies with the hook's
+# Job Object (ECC #2489), so this task runs one analysis pass every hour instead
+# (~/.local/bin/ecc-learn; Haiku with Read/Write only, into ECC's instinct folders). Bash comes from
+# $env:CLAUDE_CODE_GIT_BASH_PATH, read when the task runs: scoop's versioned bash.exe moves on
+# every `scoop update git`. Re-registered only when missing or its action differs.
+$elArgs = '-NoLogo -NoProfile -WindowStyle Hidden -Command & $env:CLAUDE_CODE_GIT_BASH_PATH "$HOME/.local/bin/ecc-learn"'
+$elTask = Get-ScheduledTask -TaskName 'ecc-learn' -ErrorAction SilentlyContinue
+if (-not $elTask -or $elTask.Actions[0].Arguments -ne $elArgs) {
+  Invoke-Step 'ecc-learn task' {
+    Register-ScheduledTask -TaskName 'ecc-learn' -Force -ErrorAction Stop `
+      -Action (New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument $elArgs -WorkingDirectory $HOME) `
+      -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)) `
+      -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)) | Out-Null
+  }
+}
+
 {{ if .tools -}}
 # codegraph MCP server, user scope. `cmd /c` because the launcher is codegraph.cmd, which a
 # shell-less spawn can't run. alwaysLoad keeps codegraph_explore out of tool-search deferral.

@@ -66,7 +66,7 @@ existing scoop/mise elsewhere is kept, not moved.
 |---|---|---|
 | base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins (incl. impeccable) |
 | **tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, vivid, …), delta for git |
-| **develop** | off | language runtimes via mise (`conf.d/develop.toml`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine; need node) · Windows: scoop `make` (Linux: apt) |
+| **develop** | off | language runtimes via mise (`conf.d/develop.toml`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine; need node) · Windows: scoop `make` (Linux: apt) |
 | **apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
 | **wm** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
 | **sshd** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes: keep Claude reachable across reboots (any other box with herdr: just run `herdr` after a reboot — it restores the layout and resumes every Claude pane): `herdr server` (holds the panes; after a restart resumes each Claude conversation; Remote Control is turned on by hand per session) + `hc server start` (herdr-core: what herdr-app and `hc ls`/`hc attach` connect to; a separate daemon, its terminals are not herdr's panes; hc comes from its official installer on every `tools` box) + `claude remote-control` (start new sessions from claude.ai / the app, no SSH), all at boot — Linux: systemd user units + linger · Windows: logon tasks (needs autologon; the console is locked right after it). One-time: `claude auth login` and an interactive `claude remote-control` run |
@@ -112,6 +112,12 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
 - **Claude permissions:** only read-only commands are auto-allowed (git/gh/mise read subcommands,
   `ls`, `wc`, `eza`, codegraph); everything else goes through auto mode's check. Secrets and browser
   data (`~/.ssh`, `.env*`, gh/Claude tokens, Brave/Zen/agent profiles) are denied to Read/Edit.
+- **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: English by default,
+  common doc standards, `AGENTS.md` as each project's instruction file, and no project's details in
+  another project. ECC learns instincts from your sessions (on Windows an hourly `ecc-learn` task
+  runs its analysis). Every 30 days per machine, or once 5 new instincts exist, a new session offers a review
+  (`nvd-rules-review`): a numbered proposal of rule changes, scope fixes and first-party plugins,
+  applied only as you approve.
 - **Terminal:** macOS = **Rex** (terminal + multiplexer; installed from its appcast, self-updates;
   config `~/.config/rex/init.lua`). Windows + Linux = **herdr-app** (herdr's desktop app, clients only:
   the `apps` profile runs its official installer; servers keep just the herdr CLI): `~/.config/herdr-app` gets herdr CLI's theme set (`themes/`,
@@ -155,7 +161,7 @@ dot_config/mise/conf.d/                      # tools + runtimes (all OSes)
 dot_config/                                  # other tool configs, gated per profile + OS
 dot_local/bin/                               # helper scripts (Unix)
 install.ps1                                  # Windows one-line installer (repo-only)
-dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, statuslines
+dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, statuslines, rules review
 .chezmoi.toml.tmpl, .chezmoiignore           # profile prompts, what applies where
 run_onchange_after_10-install-packages.*     # bootstrap 1: OS packages, mise, wm
 run_onchange_after_20-install-claude.*       # bootstrap 2: Claude Code, plugins, skills

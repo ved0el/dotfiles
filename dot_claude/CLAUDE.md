@@ -1,5 +1,40 @@
 @RTK.md
 
+# Working rules
+
+Apply in every project; a project's own `AGENTS.md` / `CLAUDE.md` wins where it says otherwise.
+
+- **English by default** for code comments, doc comments, identifiers, commit messages, PR and
+  issue text, descriptions (package, plugin, skill, manifest) and repository docs. Another
+  language only where it is required: user-facing UI text (through the project's localization),
+  a document delivered to a customer in the customer's language, names and data the code must
+  match exactly, and a translation kept next to its English original.
+- **Docs follow the common standards:** Conventional Commits 1.0.0; Keep a Changelog 1.1.0 with
+  SemVer 2.0.0 (unless the project generates its changelog from commits); README, CONTRIBUTING,
+  SECURITY and LICENSE as GitHub community health files; doc comments in the language's own
+  format (C# XML docs, rustdoc, TSDoc/JSDoc, PEP 257, Go doc comments); skills in the Agent
+  Skills format (`SKILL.md`, `name` = its folder, `description` = what it does and when to use it).
+- **`AGENTS.md` is a project's instruction file.** Add a `CLAUDE.md` only for Claude-specific
+  content, with `@AGENTS.md` as its first line. A part with rules of its own gets a nested
+  `AGENTS.md`; each rule lives in one place and the others link to it.
+- **Each piece of information has one scope:** every project (this file), one project (its
+  repo, its `.claude/`, its memory), or one customer (that project's data). Never write a
+  project's names, paths, people, customers, decisions or skill details into another project, a
+  shared repo (skills, templates, dotfiles) or this file; use a neutral placeholder. Skills,
+  agents and plugins that serve one project live in that project (its `.claude/`, a
+  project-scoped install), not at user level (`~/.claude/skills`, `~/.claude/agents`, user-wide
+  `enabledPlugins`); a memory about one project goes in that project's memory folder.
+- **Talking to the user:** chat replies are in Vietnamese and short. During long work, say in one
+  line what is happening instead of exploring silently. Anything written to a file (rules,
+  memories, instincts, notes) follows the English rule above.
+- **Text the user will paste** (a chat message, a mail) goes in the reply as one plain-text code
+  block, not into a file.
+- **Model split:** plan, decide and review in the main session; send well-specified execution,
+  review and fact-finding to subagents on Opus (`model: 'opus'`, `effort: 'high'`), unless the
+  project or the skill in use defines its own agent roles.
+- **Tools and models:** start from what the user already has (Claude first), then free tiers;
+  propose a purchase only with a concrete trigger and a way to tell whether it paid off.
+
 # CodeGraph
 
 - At the start of work in a git repo that contains source code, check for `.codegraph/` at
