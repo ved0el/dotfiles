@@ -1,0 +1,15 @@
+#!/bin/sh
+# Global hook (core.hooksPath): run the repo's own hook first; check only when the repo has a list.
+c=$(git rev-parse --git-common-dir) || exit
+h="$c/hooks/${0##*/}"
+if [ -x "$h" ]; then "$h" "$@" || exit; fi
+list="$c/info/sensitive-terms"
+[ -f "$list" ] || exit 0
+for py in python3 python; do
+  # probe: on Windows python3 can be the Microsoft Store stub
+  if "$py" -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
+    exec "$py" "${0%/*}/sensitive_terms.py" "${0##*/}" "$list" "$@"
+  fi
+done
+echo "sensitive-terms: $list exists but no Python 3.8+ runs here, so the commit is blocked" >&2
+exit 1

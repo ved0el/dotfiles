@@ -175,6 +175,14 @@ if command -v git >/dev/null 2>&1; then
   git config --global --get-all include.path 2>/dev/null | grep -qxF "$_delta_inc" \
     || git config --global --add include.path "$_delta_inc"
   unset _delta_inc
+  # Global hooks (dot_config/git/AGENTS.md): only if unset. Literal ~: git expands it per box.
+  _hp=$(git config --global --get core.hooksPath 2>/dev/null) || true
+  if [ -z "$_hp" ]; then
+    git config --global core.hooksPath '~/.config/git/hooks'
+  elif [ "$_hp" != '~/.config/git/hooks' ]; then
+    echo "[git] core.hooksPath is $_hp, so the sensitive-terms hooks stay off on this box"
+  fi
+  unset _hp
   # codegraph: keep each repo's .codegraph/ index out of `git status` via git's default global
   # excludes file (unmanaged — Claude Code appends to it too), idempotently.
   _gi="${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore"

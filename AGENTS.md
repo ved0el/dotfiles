@@ -114,6 +114,9 @@ Render one template: `chezmoi execute-template < <source-file>`.
   policy file: NEVER auto-allow it (hook-enforced); its app rules are in `dot_claude/CLAUDE.md`.
 - **delta** — wired by an idempotent `include.path` in the UNMANAGED `~/.gitconfig`; never
   manage `~/.gitconfig` (identity/signing stay machine-local).
+- **Global git hooks** — global `core.hooksPath` → `~/.config/git/hooks` (`tools`, set only if
+  unset): block a commit containing a repo's sensitive terms (`.git/info/sensitive-terms`) and
+  pass every other hook through to the repo's own. Read `dot_config/git/AGENTS.md`.
 - **Colours follow the terminal theme** — CLI configs use ANSI names only (fzf, bat/delta
   `ansi`, ripgrep, starship palette, micro `simple`, vivid `ansi`); never a hex/`colourNNN`, or a
   terminal theme change breaks them. zsh caches vivid's output and feeds completion `list-colors`.
@@ -179,7 +182,7 @@ and edits to managed `$HOME` targets.
 ## Before committing
 Update docs in the SAME commit: `README.md` (user-facing), this file (conventions, profiles,
 tools, gotchas), and the nested `AGENTS.md` beside what changed (`dot_claude/`,
-`dot_config/{powershell,komorebi,yasb,mise}/`, `dot_agent-browser/`, `.chezmoitemplates/`, `.github/`).
+`dot_config/{powershell,komorebi,yasb,mise,git}/`, `dot_agent-browser/`, `.chezmoitemplates/`, `.github/`).
 Run `python .claude/hooks/never_rules.py --selftest && python .claude/hooks/never_rules.py --scan`
 (CI `lint` does).
 

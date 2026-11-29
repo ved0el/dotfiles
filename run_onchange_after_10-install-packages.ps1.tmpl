@@ -377,6 +377,13 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
   if ((Test-Path $winSsh) -and -not ((git config --global --get core.sshCommand) 2>$null)) {
     git config --global core.sshCommand ($winSsh -replace '\\', '/')
   }
+  # Global hooks (dot_config/git/AGENTS.md): only if unset. Literal ~: git expands it per box.
+  $hooksPath = (git config --global --get core.hooksPath) 2>$null
+  if (-not $hooksPath) {
+    git config --global core.hooksPath '~/.config/git/hooks'
+  } elseif ($hooksPath -ne '~/.config/git/hooks') {
+    Write-Host "[git] core.hooksPath is $hooksPath, so the sensitive-terms hooks stay off on this box"
+  }
   # codegraph: keep each repo's .codegraph/ index out of `git status` via git's default global
   # excludes file (unmanaged — Claude Code appends to it too), idempotently.
   $gitIgnore = Join-Path $HOME '.config/git/ignore'

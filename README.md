@@ -65,7 +65,7 @@ existing scoop/mise elsewhere is kept, not moved.
 | Profile | Default | Adds |
 |---|---|---|
 | base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins (incl. impeccable) |
-| **tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, vivid, …), delta for git |
+| **tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, vivid, …), delta and the global hooks for git |
 | **develop** | off | language runtimes via mise (`conf.d/develop.toml`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
 | **apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
 | **wm** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
@@ -129,6 +129,20 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   or Ctrl+J. fzf, bat, rg, starship, micro, vivid use ANSI colours only, so they follow any theme.
 - **Secrets:** never commit them — use chezmoi `encrypted_` files or password-manager template
   functions.
+
+## Customer and project names in git
+
+With `tools`, global git hooks (`~/.config/git/hooks`) keep a repo's sensitive names out of its
+commits. List them in `.git/info/sensitive-terms` (a worktree: `$(git rev-parse --git-common-dir)/info/`),
+one per line, `#` for comments; the list lives inside `.git`, so it is never committed.
+
+- A commit is blocked when its staged paths, added lines or message contain a listed name
+  (case-insensitive, full-width letters too).
+- The hook also suggests e-mail addresses and company names that are not listed yet; those never block.
+- Python 3.8+ is needed only in a repo that has a list.
+- `git commit --no-verify` bypasses it, and a repo with its own `core.hooksPath` (husky etc.) turns
+  it off. Each repo's own `.git/hooks` keep running; to install a tool's hooks into one repo (git
+  lfs, pre-commit) see `dot_config/git/AGENTS.md`.
 
 ## Windows notes
 

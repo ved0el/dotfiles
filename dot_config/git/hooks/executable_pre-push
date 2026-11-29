@@ -1,0 +1,5 @@
+#!/bin/sh
+# core.hooksPath hides .git/hooks: run the repo's own hook of this name (not --git-path hooks: that is this dir).
+h="$(git rev-parse --git-common-dir)/hooks/${0##*/}"
+[ -x "$h" ] || exit 0
+exec "$h" "$@"

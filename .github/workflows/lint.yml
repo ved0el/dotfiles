@@ -41,3 +41,5 @@ jobs:
         run: |
           python3 .claude/hooks/never_rules.py --selftest
           python3 .claude/hooks/never_rules.py --scan
+      - name: Sensitive-terms git hooks selftest
+        run: python3 dot_config/git/hooks/sensitive_terms.py --selftest
