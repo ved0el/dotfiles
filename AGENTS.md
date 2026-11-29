@@ -178,8 +178,10 @@ fzf-tab `menu select`, 8-digit hex alpha in yasb CSS), Claude `permissions.allow
 the read-only allowlist (the settings template's whole new content is parsed, not its added lines;
 see `dot_claude/AGENTS.md` -> Settings), and edits to managed `$HOME` targets. An edit of a settings
 source (what feeds `~/.claude/settings.json`: `.chezmoitemplates/{claude-settings.json,agentmemory-port,
-allow-ok}`, `dot_claude/modify_settings.json`, `.chezmoidata*`, `.chezmoi.toml.tmpl`) also answers
-`ask`: the user approves it. The hook never renders; `--scan` does (every os x develop x sshd).
+allow-ok}`, `dot_claude/{modify_,}settings.json`, `.chezmoidata*`, `.chezmoi{.toml,.yaml,.json}.tmpl`,
+`.chezmoi{root,ignore,remove,external.*}`, `.chezmoiscripts/**`, this hook, `.claude/settings*.json`; `run_*`
+scripts are NOT in the set: they change often) also answers `ask`: the user approves it. The hook never
+renders and runs no chezmoi; `--scan` renders (every os x develop x sshd).
 `*.md` and comments are exempt. A new rule = `RULES` entry + `selftest` case. `--selftest` and
 `--scan` run in CI `lint`; `--scan` also catches `sed -i` edits the hook can't see.
 

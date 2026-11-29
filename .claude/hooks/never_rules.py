@@ -11,6 +11,7 @@ never renders proposed content (chezmoi functions can run commands).
   --selftest  run the built-in cases
 Keep each rule's text in sync with the AGENTS.md section it points to.
 """
+import glob
 import json
 import os
 import re
@@ -183,22 +184,32 @@ def added_lines(tool, inp):
 
 
 def managed_target(path):
-    """A $HOME file chezmoi manages -> its source path, else None."""
-    home = os.path.normcase(os.path.expanduser("~"))
-    p = os.path.normcase(os.path.abspath(path))
-    if not p.startswith(home + os.sep) or p.startswith(os.path.normcase(ROOT) + os.sep):
+    """A $HOME file with a source file of the same name -> that source path, else None. By name only: the hook
+    runs no chezmoi (it renders `.chezmoiignore` as a template, which can run commands).
+    shortcut: dot_ on every part, modify_/executable_/private_/readonly_ and .tmpl on the file only; exact_/
+    private_ directories and ignored repo files are not modelled, upgrade when one is edited in $HOME."""
+    home = os.path.abspath(os.path.expanduser("~"))
+    p = os.path.abspath(path)
+    nc = os.path.normcase
+    if not nc(p).startswith(nc(home) + os.sep) or nc(p).startswith(nc(ROOT) + os.sep):
         return None
-    try:
-        r = subprocess.run(["chezmoi", "source-path", path], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+    parts = [("dot_" + c[1:] if c.startswith(".") else c) for c in os.path.relpath(p, home).split(os.sep)]
+    for pre in ("", "modify_", "executable_", "private_", "readonly_"):
+        for suf in ("", ".tmpl"):
+            f = os.path.join(SOURCE, *parts[:-1], pre + parts[-1] + suf)
+            if os.path.isfile(f):
+                return f
+    return None
 
 
 # Files that feed the rendered ~/.claude/settings.json; an edit of one is the user's call (`ask`).
 SETTINGS_SOURCE = re.compile(
-    r"(^|/)(\.chezmoitemplates/(claude-settings\.json|agentmemory-port|allow-ok)|dot_claude/modify_settings\.json"
-    r"|\.chezmoidata\.[^/]+|\.chezmoidata/.+|\.chezmoi\.toml\.tmpl)$", re.I)
+    r"(^|/)(\.chezmoitemplates/(claude-settings\.json|agentmemory-port|allow-ok)|dot_claude/(modify_)?settings\.json"
+    r"|\.chezmoidata\.[^/]+|\.chezmoidata/.+|\.chezmoi\.(toml|yaml|json)\.tmpl|\.chezmoiroot|\.chezmoiignore"
+    r"|\.chezmoiexternal\.[^/]+|\.chezmoiremove|\.chezmoiscripts/.+)$", re.I)
+# This repo's own guard: the hook and its settings (matched on the repo-relative path only). run_* scripts are
+# NOT asked about: they are edited often and are not a settings source.
+REPO_SOURCE = re.compile(r"^\.claude/(hooks/never_rules\.py|settings[^/]*\.json)$", re.I)
 
 
 SETTINGS_TPL = re.compile(r"(^|/)\.chezmoitemplates/claude-settings\.json$", re.I)
@@ -215,6 +226,28 @@ def canonical(path):
 
 
 ROOT = canonical(SOURCE)
+FIXED = [".chezmoitemplates/claude-settings.json", ".chezmoitemplates/agentmemory-port", ".chezmoitemplates/allow-ok",
+         "dot_claude/modify_settings.json", "dot_claude/settings.json", ".chezmoiroot", ".chezmoiignore",
+         ".chezmoiremove", ".chezmoi.toml.tmpl", ".chezmoi.yaml.tmpl", ".chezmoi.json.tmpl",
+         ".claude/hooks/never_rules.py", ".claude/settings.json", ".claude/settings.local.json"]
+GLOBS = [".chezmoidata.*", ".chezmoidata/**", ".chezmoiexternal.*", ".chezmoiscripts/**"]
+
+
+def file_id(path):
+    """(device, inode): equal for hard links of one file, else None."""
+    try:
+        s = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return (s.st_dev, s.st_ino) if s.st_ino else None
+
+
+def source_ids():
+    """File identities of the existing settings sources in this tree: a hard link to one is that source."""
+    paths = [os.path.join(SOURCE, f) for f in FIXED]
+    for g in GLOBS:
+        paths += glob.glob(os.path.join(glob.escape(SOURCE), g), recursive=True)
+    return {i for i in map(file_id, paths) if i}
 
 
 def ask(path):
@@ -238,14 +271,18 @@ def hook():
               "(then `chezmoi apply`). See AGENTS.md -> Commands.", file=sys.stderr)
         return 2
     norm = lambda p: p.replace("\\", "/")  # noqa: E731
-    settings_src = any(SETTINGS_SOURCE.search(norm(p)) for p in (path, given))
+    ident = file_id(path)
+    settings_src = any(SETTINGS_SOURCE.search(norm(p)) for p in (path, given)) or (
+        ident is not None and ident in source_ids())
     try:
         rel = os.path.relpath(path, ROOT)
     except ValueError:  # other drive on Windows
         rel = ".."
     inside = not rel.startswith("..")
+    settings_src = settings_src or (inside and bool(REPO_SOURCE.search(norm(rel))))
     found = violations(rel, added_lines(tool, inp)) if inside else []
-    if any(SETTINGS_TPL.search(norm(p)) for p in (path, given)):
+    if any(SETTINGS_TPL.search(norm(p)) for p in (path, given)) or (
+            ident is not None and ident == file_id(os.path.join(SOURCE, FIXED[0]))):
         try:
             if tool == "Write":
                 text = inp.get("content", "")
@@ -271,7 +308,7 @@ COMBOS = [(o, d, s) for o in ("windows", "linux", "darwin") for d in (False, Tru
 
 def render_violations():
     """Render ~/.claude/settings.json from the sources for every os x develop x sshd (empty config, temp
-    state and destination: nothing outside the temp dir is read or written) and judge each rendered
+    state and destination: chezmoi writes only there; it reads the source, and templates run as committed) and judge each rendered
     permissions.allow. Scan only: rendering runs the templates, so never feed it unapproved content."""
     tmp, procs, found = tempfile.mkdtemp(prefix="never-rules-"), [], []
     try:
@@ -442,7 +479,8 @@ def selftest():
     for text, blocked in layouts:
         assert bool(allow_violations(text)) == blocked, f"{'missed' if blocked else 'false positive'}: {text}"
     for p in (".chezmoitemplates/allow-ok", "x/dot_claude/modify_settings.json", "Q:/n/.chezmoidata/a.yaml",
-              ".chezmoidata/sub/b.toml", ".CHEZMOI.toml.tmpl", ".chezmoitemplates/claude-settings.json::$DATA"):
+              ".chezmoidata/sub/b.toml", ".CHEZMOI.toml.tmpl", ".chezmoitemplates/claude-settings.json::$DATA",
+              ".chezmoiroot", "a/.chezmoiscripts/s/x.sh", "a/dot_claude/settings.json", ".chezmoiexternal.toml"):
         assert SETTINGS_SOURCE.search(canonical(p).replace("\\", "/")), p
     assert not SETTINGS_SOURCE.search("README.md") and not SETTINGS_SOURCE.search("dot_claude/CLAUDE.md")
     assert apply_edits("a b a", {"old_string": "a", "new_string": "c"}) == "c b a"
