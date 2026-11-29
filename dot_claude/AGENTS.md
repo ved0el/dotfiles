@@ -77,6 +77,9 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   analyzer: `--setting-sources ""`, no MCP, no shell/web tools, Read of that project's folder and
   writes to its instinct folder only, `--permission-mode dontAsk`); on Unix `dot_local/share/ecc-homunculus/config.json`
   turns ECC's own observer on (60 min). The global bucket (sessions outside a git repo) is skipped.
+  `ECC_INSTINCT_CONFIDENCE_THRESHOLD=1` (managed `env`): ECC injects no instinct into sessions (its
+  default is 0.7, up to 6); a lesson takes effect only as a rule the user approved in
+  `nvd-rules-review`. Lower it (e.g. 0.9) once instincts prove good.
   ECC's rules aren't in the plugin — copy only what a project needs:
   `cp -r ~/.claude/plugins/cache/ecc/ecc/*/rules/{common,<lang>} .claude/rules/ecc/`
   (never globally: ~4.4k tokens per session).

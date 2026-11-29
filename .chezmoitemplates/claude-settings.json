@@ -3,6 +3,7 @@
     "PONYTAIL_DEFAULT_MODE": "ultra",
     "ECC_HOOK_PROFILE": "standard",
     "ECC_GATEGUARD": "off",
+    "ECC_INSTINCT_CONFIDENCE_THRESHOLD": "1",
     "DISABLE_FEEDBACK_COMMAND": "1",
     "AGENTMEMORY_URL": "http://localhost:{{ includeTemplate "agentmemory-port" . }}"
   },
