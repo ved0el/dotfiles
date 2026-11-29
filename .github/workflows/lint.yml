@@ -40,7 +40,7 @@ jobs:
         run: chezmoi apply --dry-run --source "$PWD"
       - name: NEVER rules (the Claude Code PreToolUse guard, run over the whole repo)
         run: |
-          python3 .claude/hooks/never_rules.py --selftest
-          python3 .claude/hooks/never_rules.py --scan
+          python3 -I .claude/hooks/never_rules.py --selftest
+          python3 -I .claude/hooks/never_rules.py --scan
       - name: Sensitive-terms git hooks selftest
         run: python3 dot_config/git/hooks/sensitive_terms.py --selftest

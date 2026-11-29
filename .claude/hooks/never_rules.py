@@ -204,12 +204,10 @@ def managed_target(path):
 
 # Files that feed the rendered ~/.claude/settings.json; an edit of one is the user's call (`ask`).
 SETTINGS_SOURCE = re.compile(
-    r"(^|/)(\.chezmoitemplates/(claude-settings\.json|agentmemory-port|allow-ok)|dot_claude/(modify_)?settings\.json"
-    r"|\.chezmoidata\.[^/]+|\.chezmoidata/.+|\.chezmoi\.(toml|yaml|json)\.tmpl|\.chezmoiroot|\.chezmoiignore"
-    r"|\.chezmoiexternal\.[^/]+|\.chezmoiremove|\.chezmoiscripts/.+)$", re.I)
-# This repo's own guard: the hook and its settings (matched on the repo-relative path only). run_* scripts are
-# NOT asked about: they are edited often and are not a settings source.
-REPO_SOURCE = re.compile(r"^\.claude/(hooks/never_rules\.py|settings[^/]*\.json)$", re.I)
+    r"(^|/)(\.chezmoi[^/]*(/.*)?|dot_claude/(modify_)?settings\.json|\.claude/(hooks/.+|settings[^/]*\.json))$", re.I)
+# Matched on the absolute path: any `.chezmoi*` file or directory content (the repo-root config, templates, data,
+# scripts, externals), the Claude settings sources, and this repo's own guard (every file under .claude/hooks/ and
+# .claude/settings*.json). run_* scripts are NOT asked about: they are edited often and are not a settings source.
 
 
 SETTINGS_TPL = re.compile(r"(^|/)\.chezmoitemplates/claude-settings\.json$", re.I)
@@ -230,7 +228,7 @@ FIXED = [".chezmoitemplates/claude-settings.json", ".chezmoitemplates/agentmemor
          "dot_claude/modify_settings.json", "dot_claude/settings.json", ".chezmoiroot", ".chezmoiignore",
          ".chezmoiremove", ".chezmoi.toml.tmpl", ".chezmoi.yaml.tmpl", ".chezmoi.json.tmpl",
          ".claude/hooks/never_rules.py", ".claude/settings.json", ".claude/settings.local.json"]
-GLOBS = [".chezmoidata.*", ".chezmoidata/**", ".chezmoiexternal.*", ".chezmoiscripts/**"]
+GLOBS = [".chezmoi*", ".chezmoi*/**", ".claude/hooks/**", ".claude/settings*.json"]
 
 
 def file_id(path):
@@ -279,7 +277,6 @@ def hook():
     except ValueError:  # other drive on Windows
         rel = ".."
     inside = not rel.startswith("..")
-    settings_src = settings_src or (inside and bool(REPO_SOURCE.search(norm(rel))))
     found = violations(rel, added_lines(tool, inp)) if inside else []
     if any(SETTINGS_TPL.search(norm(p)) for p in (path, given)) or (
             ident is not None and ident == file_id(os.path.join(SOURCE, FIXED[0]))):

@@ -177,10 +177,9 @@ path, `conhost --headless`, `agentmemory connect`, winget/brew/npm Claude Code i
 fzf-tab `menu select`, 8-digit hex alpha in yasb CSS), Claude `permissions.allow` entries outside
 the read-only allowlist (the settings template's whole new content is parsed, not its added lines;
 see `dot_claude/AGENTS.md` -> Settings), and edits to managed `$HOME` targets. An edit of a settings
-source (what feeds `~/.claude/settings.json`: `.chezmoitemplates/{claude-settings.json,agentmemory-port,
-allow-ok}`, `dot_claude/{modify_,}settings.json`, `.chezmoidata*`, `.chezmoi{.toml,.yaml,.json}.tmpl`,
-`.chezmoi{root,ignore,remove,external.*}`, `.chezmoiscripts/**`, this hook, `.claude/settings*.json`; `run_*`
-scripts are NOT in the set: they change often) also answers `ask`: the user approves it. The hook never
+source (what feeds `~/.claude/settings.json`: every `.chezmoi*` file or directory (templates, data,
+`.chezmoiroot`/`ignore`/`remove`/`external*`, `.chezmoiscripts/**`, configs), `dot_claude/{modify_,}settings.json`,
+every file under `.claude/hooks/`, `.claude/settings*.json`; `run_*` scripts are NOT in the set: they change often) also answers `ask`: the user approves it. The hook never
 renders and runs no chezmoi; `--scan` renders (every os x develop x sshd).
 `*.md` and comments are exempt. A new rule = `RULES` entry + `selftest` case. `--selftest` and
 `--scan` run in CI `lint`; `--scan` also catches `sed -i` edits the hook can't see.
@@ -189,7 +188,7 @@ renders and runs no chezmoi; `--scan` renders (every os x develop x sshd).
 Update docs in the SAME commit: `README.md` (user-facing), this file (conventions, profiles,
 tools, gotchas), and the nested `AGENTS.md` beside what changed (`dot_claude/`,
 `dot_config/{powershell,komorebi,yasb,mise,git}/`, `dot_agent-browser/`, `.chezmoitemplates/`, `.github/`).
-Run `python .claude/hooks/never_rules.py --selftest && python .claude/hooks/never_rules.py --scan`
+Run `python -I .claude/hooks/never_rules.py --selftest && python -I .claude/hooks/never_rules.py --scan`
 (CI `lint` does).
 
 Where a rule goes: root = repo-wide conventions + one-line pointers; a tool with 3+ rules gets a

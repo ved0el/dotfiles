@@ -50,11 +50,10 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   **Three layers.** The allowlist pattern is ONE file,
   `.chezmoitemplates/allow-ok` (a Go regexp; the hook and the apply both read it).
   1. *Hook* (`.claude/hooks/never_rules.py`, edit time): the static check above (exit 2), and any
-     edit of a settings source (`claude-settings.json`, `agentmemory-port`, `allow-ok`,
-     `modify_settings.json`, `.chezmoidata*`, `.chezmoi*.tmpl` configs, `.chezmoiroot`/`ignore`/`remove`/
-     `external.*`, `.chezmoiscripts/**`, any `dot_claude/{modify_,}settings.json`, the hook, `.claude/settings*.json`;
-     not `run_*`) prints the `ask` decision, so the user approves it. A path matches by its resolved
-     form (8.3, volume GUID, `::$DATA`), by file identity (a hard link counts) and, when it resolves nowhere,
+     edit of a settings source (any `.chezmoi*` file or directory, e.g. `.chezmoitemplates/**`, `.chezmoidata*`,
+     `.chezmoiscripts/**`; any `dot_claude/{modify_,}settings.json`; every file under `.claude/hooks/`,
+     `.claude/settings*.json`; not `run_*`) prints the `ask` decision, so the user approves it. A path matches by its resolved
+     form (8.3, volume GUID, `::$DATA`), by file identity (a hard link to a source counts) and, when it resolves nowhere,
      by its name. It parses but never renders the proposed content and runs no chezmoi command.
      Anything that bypasses the hook (a shell `sed -i`) is caught only by `--scan`/apply.
   2. *Apply* (`modify_settings.json`): after the merge every `permissions.allow` entry that was not
