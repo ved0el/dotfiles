@@ -307,9 +307,7 @@
     "pr": ""
   },
   "advisorModel": "fable",
-{{- if .sshd }}
-  "remoteControlAtStartup": true,
-{{- end }}
+  "remoteControlAtStartup": false,
   "awaySummaryEnabled": false,
   "pluginConfigs": {
     "agents-md@builtin": {

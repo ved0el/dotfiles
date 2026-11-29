@@ -61,7 +61,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
   false = komorebi/whkd don't autostart, yasb only), `apps` — plus the
   `sshd` (bool, Linux + Windows, opt-in per SSH server, never default: herdr + hc (herdr-core, herdr-app's daemon) + claude-rc at boot so Claude
   auto-resumes after a reboot — other boxes resume by hand; Windows also scoop `no_junction`; resumed sessions
-  keep Remote Control via `remoteControlAtStartup`, new ones from the app open in the string `claudeRcDir`, default home), the Windows strings `scoopDir`/`miseDataDir` and, with `wm` on Windows, `serverMonitorSites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
+  get Remote Control only when turned on by hand (`remoteControlAtStartup` is false on every box), new ones from the app open in the string `claudeRcDir`, default home), the Windows strings `scoopDir`/`miseDataDir` and, with `wm` on Windows, `serverMonitorSites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
   `chezmoi init` (`.chezmoi.toml.tmpl` → `~/.config/chezmoi/chezmoi.toml`, which overrides
   `.chezmoidata.yaml`). `apply` never re-prompts: re-run `init` or edit that file.
 - `.chezmoidata.yaml` must define every key — templates error on a missing one.
