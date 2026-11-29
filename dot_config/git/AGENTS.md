@@ -33,10 +33,12 @@ the "why" is in the commits (`git log -S`).
   - **NEVER print `--no-verify`** in any output: agents read hook output and take the hint.
   - Limits: `git commit --no-verify` skips every hook; a repo with its own `core.hooksPath`
     (husky etc.) bypasses this dir; binary files are not checked.
-- **A tool that installs hooks into one repo** (`git lfs install`, `pre-commit install` — it
-  refuses while hooksPath is set; lefthook): hide the global config for that one command,
-  `GIT_CONFIG_GLOBAL=/dev/null <tool> install`, so they land in `.git/hooks`, which the
-  pass-throughs run. git-lfs also writes global filter config, so it needs `--local` there:
+- **A tool that installs hooks into one repo** (`git lfs install`; `pre-commit install` and
+  `lefthook install` refuse while a global hooksPath is set, so an npm `prepare` running one
+  fails): hide the global config for that one command, `GIT_CONFIG_GLOBAL=/dev/null <tool> install`,
+  so they land in `.git/hooks`, which the pass-throughs run. NEVER `lefthook install
+  --reset-hooks-path` (its error suggests it: it unsets the global hooksPath) or `--force` (writes
+  into this dir). git-lfs also writes global filter config, so it needs `--local` there:
   `GIT_CONFIG_GLOBAL=/dev/null git lfs install --local`. Check: in a temp repo, `GIT_CONFIG_GLOBAL=<temp file with hooksPath> git
   rev-parse --git-path hooks` = the global dir, `GIT_CONFIG_GLOBAL=/dev/null …` = `.git/hooks`.
   Never set hooksPath in the real global config to test.
