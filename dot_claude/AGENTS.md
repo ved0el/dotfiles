@@ -18,6 +18,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`permissions.allow` = read-only commands only, Bash + PowerShell twins.** An allow rule skips
   auto mode's safety check, and **rtk's hook returns `allow` for any command an allow rule matches**
   (with `Bash(git:*)` it auto-ran `git push --force`). No file-content readers either (rg, fd,
+- `/feedback` is off (`DISABLE_FEEDBACK_COMMAND` in the managed `env`): it uploads the whole
+  transcript, kept for years — client and internal file contents included.
   bat, cat, head, jq, yq, …): the Read/Edit secret-path denies (`~/.ssh`, `.env*`, gh/Claude
   tokens, Brave/Zen/agent-browser data) don't cover the shell. So: git/gh/mise/codegraph as
   read-only SUBCOMMANDS (`git status`, `gh pr view`, `mise ls`, `codegraph explore`, …), `ls`/`wc`/
