@@ -176,7 +176,10 @@ Edit/Write that adds a non-comment line breaking a NEVER rule above (mise env va
 path, `conhost --headless`, `agentmemory connect`, winget/brew/npm Claude Code install, NanaZip,
 fzf-tab `menu select`, 8-digit hex alpha in yasb CSS), Claude `permissions.allow` entries outside
 the read-only allowlist (the settings template's whole new content is parsed, not its added lines;
-see `dot_claude/AGENTS.md` -> Settings), and edits to managed `$HOME` targets.
+see `dot_claude/AGENTS.md` -> Settings), and edits to managed `$HOME` targets. An edit of a settings
+source (what feeds `~/.claude/settings.json`: `.chezmoitemplates/{claude-settings.json,agentmemory-port,
+allow-ok}`, `dot_claude/modify_settings.json`, `.chezmoidata*`, `.chezmoi.toml.tmpl`) also answers
+`ask`: the user approves it. The hook never renders; `--scan` does (every os x develop x sshd).
 `*.md` and comments are exempt. A new rule = `RULES` entry + `selftest` case. `--selftest` and
 `--scan` run in CI `lint`; `--scan` also catches `sed -i` edits the hook can't see.
 

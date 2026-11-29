@@ -47,6 +47,18 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `git config` is NOT allowed (`--file`/`--blob` read any file) and `gh auth status` is, with
   `--show-token` / `-t` denied (they print the token).
   Write/exec rules a project needs go in ITS `.claude/settings.json` (or `settings.local.json`).
+  **Three layers, none runs unapproved content.** The allowlist pattern is ONE file,
+  `.chezmoitemplates/allow-ok` (a Go regexp; the hook and the apply both read it).
+  1. *Hook* (`.claude/hooks/never_rules.py`, edit time): the static check above (exit 2), and any
+     edit of a settings source (`claude-settings.json`, `agentmemory-port`, `allow-ok`,
+     `modify_settings.json`, `.chezmoidata*`, `.chezmoi.toml.tmpl`, in any path spelling; an
+     unresolvable path that names one counts) prints the `ask` decision, so the user approves it.
+     It parses but never renders the proposed content.
+  2. *Apply* (`modify_settings.json`): after the merge every `permissions.allow` entry that was not
+     already in the live file must match `allow-ok`, else the apply `fail`s listing the entries.
+     Live-only entries are kept unjudged (they are the user's).
+  3. *`--scan`* (CI `lint`, and by hand): renders the sources for every os x develop x sshd (empty
+     config, temp state and destination) and judges the rendered allow list.
   Union merge: remove a dropped entry from the live file by hand too (or add it to `$retired`).
   Test what rtk auto-allows: `printf '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | rtk hook claude`
   (`"permissionDecision":"allow"` = runs unchecked).

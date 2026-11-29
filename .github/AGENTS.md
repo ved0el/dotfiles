@@ -6,7 +6,8 @@ its commit (`git log -S`).
 ## Workflows
 - **`lint.yml`** (~5s, every push/PR, skips `*.md`-only): renders every `run_onchange_after_*`
   script, `apply --dry-run`, NEVER-rules `--selftest` + `--scan`, the sensitive-terms git hooks
-  `--selftest` (`dot_config/git/AGENTS.md`).
+  `--selftest` (`dot_config/git/AGENTS.md`). `--scan` renders the Claude settings with chezmoi, so
+  the install step pins its version (`-t vX.Y.Z`; bump it together with a render check).
 - **`e2e.yml`**: real `chezmoi init --apply` on ubuntu x64, ubuntu arm64 (the Raspberry Pi's
   only check for missing linux-arm64 assets), macOS and Windows. **Path-filtered** to what changes
   installs: `run_*`, `.chezmoi*` (incl. `.chezmoitemplates/`), mise manifests, the sheldon

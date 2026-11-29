@@ -7,6 +7,10 @@
      same event); scalars are replaced. Keys only the live file has are kept. */ -}}
 {{- $live := dict -}}
 {{- if .chezmoi.stdin -}}{{- $live = fromJson .chezmoi.stdin -}}{{- end -}}
+{{- /* Allow entries already live: only entries this apply ADDS are judged against the allowlist (end). */ -}}
+{{- $was := list -}}
+{{- $lp := get $live "permissions" -}}
+{{- if kindIs "map" $lp -}}{{- $was = concat (default list (get $lp "allow")) -}}{{- end -}}
 {{- $want := includeTemplate "claude-settings.json" . | fromJson -}}
 {{- range $k, $v := $want -}}
 {{-   $old := get $live $k -}}
@@ -56,4 +60,15 @@
 {{-   range (default list (get $perms "allow")) -}}{{- if not (has . $drop) -}}{{- $keep = append $keep . -}}{{- end -}}{{- end -}}
 {{-   $_ := set $perms "allow" $keep -}}
 {{- end -}}
+{{- /* Guard layer 2: whatever the sources render, a NEW allow entry must match the allowlist
+     (.chezmoitemplates/allow-ok, the one copy never_rules.py reads too), else the apply fails. */ -}}
+{{- $ok := printf "^(?:%s)$" (includeTemplate "allow-ok" . | trim) -}}
+{{- $bad := list -}}
+{{- $fp := get $live "permissions" -}}
+{{- if kindIs "map" $fp -}}
+{{-   range (default list (get $fp "allow")) -}}
+{{-     if not (or (has . $was) (regexMatch $ok (toString .))) -}}{{- $bad = append $bad (toString .) -}}{{- end -}}
+{{-   end -}}
+{{- end -}}
+{{- if $bad -}}{{- fail (printf "permissions.allow entries outside the allowlist (.chezmoitemplates/allow-ok): %s" (join ", " $bad)) -}}{{- end -}}
 {{ toPrettyJson $live }}

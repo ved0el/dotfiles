@@ -4,15 +4,20 @@
 Hook mode (stdin = Claude Code hook JSON): exit 2 + stderr blocks the edit and tells Claude why.
 Only ADDED, non-comment lines are checked, so docs and "# never do X" comments stay legal. The Claude
 settings template is the exception: its whole new content is parsed and `permissions.allow` judged.
-  --scan      check every tracked file as if it were newly written (CI: the repo must be clean)
+An edit of any settings source (SETTINGS_SOURCE) additionally answers `ask`: the user approves it. The hook
+never renders proposed content (chezmoi functions can run commands).
+  --scan      check every tracked file as if it were newly written, and render the settings for every
+              os x develop x sshd and judge the rendered allow list (CI: the repo must be clean; needs chezmoi)
   --selftest  run the built-in cases
 Keep each rule's text in sync with the AGENTS.md section it points to.
 """
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 SOURCE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -58,16 +63,13 @@ COMMENT = re.compile(r"^\s*(#|//|;|<#|\{\{-?\s*/\*)")
 
 # claude-allow-risky: the settings template is parsed, not scanned by line (layouts fooled a line scan).
 SETTINGS = r"^\.chezmoitemplates/claude-settings\.json$"
-# Every `permissions.allow` string must fullmatch: `ls|wc|printf|eza` whole, git/gh/mise/codegraph + a
-# read-only subcommand (flags may follow it), or `mcp__codegraph__*`. `deny`/`ask` are never judged.
-ALLOW_OK = re.compile(
-    r"(Bash|PowerShell)\((ls|wc|printf|eza|git\s+(--version|status|log|show|ls-files|ls-tree|rev-parse"
-    r"|describe|shortlog|cat-file|merge-base|rev-list|for-each-ref|branch\s+(--list|--show-current)|tag\s+--list"
-    r"|stash\s+list|worktree\s+list)"
-    r"|gh\s+(--version|status|search|auth\s+status|(repo|pr|issue|run|release)\s+(view|list|status|diff|checks))"
-    r"|mise\s+(--version|ls|current|which|where|doctor|outdated|registry)"
-    r"|codegraph\s+(--version|init|sync|status|query|explore|files|context))(\s+-{1,2}[\w-]+)*:\*\)"
-    r"|mcp__codegraph__\*")
+# Every `permissions.allow` string must fullmatch the pattern in .chezmoitemplates/allow-ok: the one copy,
+# also read by dot_claude/modify_settings.json at apply time (Go regexp, so ASCII classes). Missing = refuse all.
+try:
+    with open(os.path.join(SOURCE, ".chezmoitemplates", "allow-ok"), encoding="utf-8") as _f:
+        ALLOW_OK = re.compile(_f.read().strip(), re.ASCII)
+except (OSError, re.error):
+    ALLOW_OK = re.compile(r"(?!)")
 ALLOW_MSG = ("NEVER allow-list a command outside the read-only allowlist (ls, wc, printf, eza whole; git, gh, "
              "mise, codegraph as read-only subcommands only): an allow rule skips auto mode's safety check, and "
              "rtk's hook auto-allows whatever it matches, so a file reader, writer, installer, shell, downloader, "
@@ -184,7 +186,7 @@ def managed_target(path):
     """A $HOME file chezmoi manages -> its source path, else None."""
     home = os.path.normcase(os.path.expanduser("~"))
     p = os.path.normcase(os.path.abspath(path))
-    if not p.startswith(home + os.sep) or p.startswith(os.path.normcase(SOURCE) + os.sep):
+    if not p.startswith(home + os.sep) or p.startswith(os.path.normcase(ROOT) + os.sep):
         return None
     try:
         r = subprocess.run(["chezmoi", "source-path", path], capture_output=True, text=True, timeout=10)
@@ -193,37 +195,121 @@ def managed_target(path):
     return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
 
 
+# Files that feed the rendered ~/.claude/settings.json; an edit of one is the user's call (`ask`).
+SETTINGS_SOURCE = re.compile(
+    r"(^|/)(\.chezmoitemplates/(claude-settings\.json|agentmemory-port|allow-ok)|dot_claude/modify_settings\.json"
+    r"|\.chezmoidata\.[^/]+|\.chezmoidata/.+|\.chezmoi\.toml\.tmpl)$", re.I)
+
+
+SETTINGS_TPL = re.compile(r"(^|/)\.chezmoitemplates/claude-settings\.json$", re.I)
+
+
+def canonical(path):
+    """The path as the OS resolves it (long name, real case, drive form: 8.3, volume GUID, GLOBALROOT and a
+    ::$DATA stream all name the same file), else as given."""
+    path = re.sub(r"::\$DATA$", "", path, flags=re.I)
+    try:
+        return os.path.realpath(path)
+    except (OSError, ValueError):
+        return path
+
+
+ROOT = canonical(SOURCE)
+
+
+def ask(path):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "ask",
+        "permissionDecisionReason": f"{os.path.basename(path)} is a settings source ({path}): it renders into "
+                                    "~/.claude/settings.json and every machine's permissions. Review the change "
+                                    "before it is written. See dot_claude/AGENTS.md -> Settings."}}))
+
+
 def hook():
     data = json.load(sys.stdin)
     tool, inp = data.get("tool_name", ""), data.get("tool_input") or {}
-    path = inp.get("file_path", "")
-    if not path:
+    given = inp.get("file_path", "")
+    if not given:
         return 0
+    path = canonical(given)
     src = managed_target(path)
     if src:
         print(f"{path} is chezmoi-managed and `apply` overwrites it. Edit the source instead: {src} "
               "(then `chezmoi apply`). See AGENTS.md -> Commands.", file=sys.stderr)
         return 2
+    norm = lambda p: p.replace("\\", "/")  # noqa: E731
+    settings_src = any(SETTINGS_SOURCE.search(norm(p)) for p in (path, given))
     try:
-        rel = os.path.relpath(os.path.abspath(path), SOURCE)
+        rel = os.path.relpath(path, ROOT)
     except ValueError:  # other drive on Windows
-        return 0
-    if rel.startswith(".."):
-        return 0
-    found = violations(rel, added_lines(tool, inp))
-    if re.search(SETTINGS, rel.replace("\\", "/")):
+        rel = ".."
+    inside = not rel.startswith("..")
+    found = violations(rel, added_lines(tool, inp)) if inside else []
+    if any(SETTINGS_TPL.search(norm(p)) for p in (path, given)):
         try:
             if tool == "Write":
                 text = inp.get("content", "")
             else:
-                with open(os.path.abspath(path), encoding="utf-8") as f:
+                with open(path, encoding="utf-8") as f:
                     text = apply_edits(f.read(), inp)
             found += allow_violations(text)
         except (OSError, UnicodeDecodeError, ValueError) as e:  # fail closed
             found.append(("claude-allow-risky", "(file)", f"Blocked: can't build the edited file to check it ({e})."))
     for rid, line, msg in found:
         print(f"[never-rules:{rid}] {rel}: `{line}`\n{msg}", file=sys.stderr)
-    return 2 if found else 0
+    if found:
+        return 2
+    if settings_src:
+        ask(path)
+    return 0
+
+
+# Live file the scan renders against: retired broad entries must be dropped, so none reaches the judge.
+LIVE = {"permissions": {"allow": ["Bash(git:*)", "PowerShell(Remove-Item:*)", "Bash(npx:*)"]}}
+COMBOS = [(o, d, s) for o in ("windows", "linux", "darwin") for d in (False, True) for s in (False, True)]
+
+
+def render_violations():
+    """Render ~/.claude/settings.json from the sources for every os x develop x sshd (empty config, temp
+    state and destination: nothing outside the temp dir is read or written) and judge each rendered
+    permissions.allow. Scan only: rendering runs the templates, so never feed it unapproved content."""
+    tmp, procs, found = tempfile.mkdtemp(prefix="never-rules-"), [], []
+    try:
+        t = tmp.replace("\\", "/")
+        open(os.path.join(tmp, "chezmoi.toml"), "w").close()
+        for i, (o, d, s) in enumerate(COMBOS):
+            live = f"{t}/d{i}/.claude/settings.json"
+            os.makedirs(os.path.dirname(live))
+            with open(live, "w", encoding="utf-8") as f:
+                json.dump(LIVE, f)
+            procs.append((f"os={o} develop={str(d).lower()} sshd={str(s).lower()}", subprocess.Popen(
+                ["chezmoi", "--config", f"{t}/chezmoi.toml", "--persistent-state", f"{t}/s{i}.boltdb",
+                 "--cache", f"{t}/c{i}", "--source", SOURCE.replace("\\", "/"), "--destination", f"{t}/d{i}",
+                 "--override-data", json.dumps({"chezmoi": {"os": o}, "develop": d, "sshd": s}), "cat", live],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                encoding="utf-8", errors="replace")))
+        for label, p in procs:
+            out, err = p.communicate(timeout=120)
+            if p.returncode:
+                found.append(("claude-allow-risky", label, f"render failed: {err.strip()[:300]}"))
+                continue
+            try:
+                allow = json.loads(out)["permissions"]["allow"]
+                assert type(allow) is list
+            except (ValueError, KeyError, TypeError, AssertionError):
+                found.append(("claude-allow-risky", label, "no permissions.allow array in the render"))
+                continue
+            found += [("claude-allow-risky", f"{json.dumps(a)} ({label})", ALLOW_MSG) for a in allow
+                      if not (isinstance(a, str) and ALLOW_OK.fullmatch(a))]
+    except (OSError, subprocess.TimeoutExpired) as e:  # chezmoi missing or hung: fail closed
+        found.append(("claude-allow-risky", "(render)", f"can't render the settings to check them ({e})"))
+    finally:
+        for _, p in procs:
+            if p.poll() is None:
+                p.kill()
+                p.communicate()
+        shutil.rmtree(tmp, ignore_errors=True)
+    return found
 
 
 def scan():
@@ -241,6 +327,9 @@ def scan():
                 allow_violations(text) if re.search(SETTINGS, rel) else []):
             print(f"{rel}: [{rid}] `{line}`", file=sys.stderr)
             bad += 1
+    for rid, what, msg in render_violations():
+        print(f"(rendered settings): [{rid}] {what}: {msg}", file=sys.stderr)
+        bad += 1
     return 1 if bad else 0
 
 
@@ -352,6 +441,10 @@ def selftest():
     ]
     for text, blocked in layouts:
         assert bool(allow_violations(text)) == blocked, f"{'missed' if blocked else 'false positive'}: {text}"
+    for p in (".chezmoitemplates/allow-ok", "x/dot_claude/modify_settings.json", "Q:/n/.chezmoidata/a.yaml",
+              ".chezmoidata/sub/b.toml", ".CHEZMOI.toml.tmpl", ".chezmoitemplates/claude-settings.json::$DATA"):
+        assert SETTINGS_SOURCE.search(canonical(p).replace("\\", "/")), p
+    assert not SETTINGS_SOURCE.search("README.md") and not SETTINGS_SOURCE.search("dot_claude/CLAUDE.md")
     assert apply_edits("a b a", {"old_string": "a", "new_string": "c"}) == "c b a"
     assert apply_edits("a b a", {"old_string": "a", "new_string": "c", "replace_all": True}) == "c b c"
     print(f"selftest ok ({len(bad) + len(risky)} blocked, {len(ok) + len(safe)} allowed, {len(layouts)} layouts)")
