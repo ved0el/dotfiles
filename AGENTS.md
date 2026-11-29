@@ -133,11 +133,11 @@ Render one template: `chezmoi execute-template < <source-file>`.
   `fail()` + `exit 1`. Steps stay idempotent so the retry only redoes what's missing.
 - **Before editing a `.ps1` bootstrap or any Windows setup step, read `.chezmoitemplates/AGENTS.md`**
   (preflight, `SCOOP`/`MISE_DATA_DIR`, `no_junction`, pwsh MSI, fonts, WinPS 5.1 quirks).
-- **The herdr TUI is retired** (not in mise; a box that wants it runs `mise use -g herdr`, machine-local), and
+- **The herdr TUI is retired** (not in mise; a box that wants it runs `mise use -g herdr` and `herdr integration install claude` itself, machine-local), and
   so is the `claude remote-control` boot server: part 2 unregisters the `herdr-server` / `claude-rc` tasks, disables
   + deletes the `herdr.service` / `claude-rc.service` units and runs the old binary's `integration uninstall claude`
-  (a real version folder, never a junction; only while herdr is not an active mise tool, so a box that
-  kept the TUI keeps its hook), guarded on existence on every re-run and never stopping a running process (it ends at the next reboot; the
+  (a real version folder, never a junction; only while herdr is not an active mise tool, so the hook of a box
+  that added the TUI to its own mise config stays), guarded on existence on every re-run and never stopping a running process (it ends at the next reboot; the
   bootstrap never installs anything for it). psmux was retired earlier (the `.ps1` bootstrap unregisters
   `psmux-restore` + uninstalls it once).
   **herdr-core (`hc`)** = herdr-app's daemon: its official installer
