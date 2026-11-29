@@ -37,6 +37,8 @@ Apply in every project; a project's own `AGENTS.md` / `CLAUDE.md` wins where it 
   project or the skill in use defines its own agent roles.
 - **Tools and models:** start from what the user already has (Claude first), then free tiers;
   propose a purchase only with a concrete trigger and a way to tell whether it paid off.
+- **Non-ASCII text:** judge it by its bytes (a UTF-8 read in a script, or a native tool such as
+  `rg`), never by how a console renders it; never change the system code page to fix the display.
 
 # CodeGraph
 
