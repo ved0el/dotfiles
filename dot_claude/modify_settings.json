@@ -51,7 +51,7 @@
 {{-   range (list "npx" "pnpx" "pnpm" "head" "git" "find" "fd" "rg" "codegraph" "scoop" "winget" "Remove-Item") -}}
 {{-     $drop = concat $drop (list (printf "Bash(%s:*)" .) (printf "PowerShell(%s:*)" .)) -}}
 {{-   end -}}
-{{-   $drop = concat $drop (list "Bash(git diff:*)" "PowerShell(git diff:*)" "Bash(git blame:*)" "PowerShell(git blame:*)") -}}
+{{-   $drop = concat $drop (list "Bash(git diff:*)" "PowerShell(git diff:*)" "Bash(git blame:*)" "PowerShell(git blame:*)" "Bash(git config --get:*)" "PowerShell(git config --get:*)" "Bash(git config --list:*)" "PowerShell(git config --list:*)") -}}
 {{-   $keep := list -}}
 {{-   range (default list (get $perms "allow")) -}}{{- if not (has . $drop) -}}{{- $keep = append $keep . -}}{{- end -}}{{- end -}}
 {{-   $_ := set $perms "allow" $keep -}}

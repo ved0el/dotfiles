@@ -35,9 +35,12 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   agent-browser policy overrides and its `--init-script/--extension/--args/--enable` flags + env
   twins). `git diff`/`git blame` are NOT allowed: they read files outside the repo. NEVER allow a whole git/gh, package managers, runtimes, downloaders, deletes,
   file readers, `rtk` (proxies anything), `agent-browser` or `agent-desktop` — hook-enforced as an
-  ALLOWLIST: an entry passes only for `ls`/`wc`/`printf`/`eza` or git/gh/mise/codegraph read-only
-  subcommands (+ `mcp__codegraph__*`), so a new shell, `env`, `xargs`, `claude`, `chezmoi`, `ssh`,
-  `Set-Content` or `npx …` entry is refused.
+  ALLOWLIST, judged per array: every entry inside `allow` must be `<tool>(<form>:*)` with `ls`/`wc`/
+  `printf`/`eza` whole or git/gh/mise/codegraph + a read-only subcommand (optional flags after it),
+  or `mcp__codegraph__*`, so a new shell, `env`, `xargs`, `claude`, `chezmoi`, `ssh`, `Set-Content`,
+  `npx …` or a pattern like `Bash(git push *)` is refused. Entries in `deny` are never refused.
+  `git config` is NOT allowed (`--file`/`--blob` read any file) and `gh auth status` is, with
+  `--show-token` / `-t` denied (they print the token).
   Write/exec rules a project needs go in ITS `.claude/settings.json` (or `settings.local.json`).
   Union merge: remove a dropped entry from the live file by hand too (or add it to `$retired`).
   Test what rtk auto-allows: `printf '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | rtk hook claude`

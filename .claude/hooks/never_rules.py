@@ -53,18 +53,17 @@ RULES = [
      "Write yasb alpha as rgba(), NEVER 8-digit hex: yasb 2.0.7 passes #RRGGBBAA to Qt raw, which reads "
      "it alpha-first. See dot_config/yasb/AGENTS.md."),
     ("claude-allow-risky", r"^\.chezmoitemplates/claude-settings\.json$",
-     # An allow entry passes only as an allowlisted tool: `ls|wc|printf|eza` whole, or git/gh/mise/codegraph
-     # + a read-only subcommand (`mise ls`, `gh pr view`). Anything else is flagged: a bare `"Bash"`,
-     # `Bash(*)`, `Bash(word *)`, `Bash(...:*)`. Deny-style entries (a `*` mid-pattern, e.g.
-     # `git *--output*`, `fd -x *`) aren't allow rules and pass. Also any `mcp__` entry but codegraph's.
-     r"^\s*\"(Bash|PowerShell)(\((?!(ls|wc|printf|eza|git\s+(--version|status|log|show|ls-files|ls-tree|rev-parse"
+     # Applied only to lines inside the `allow` array (see violations). Every string entry there must be
+     # `<tool>(<read-only form>:*)`: `ls|wc|printf|eza` whole, or git/gh/mise/codegraph + a read-only
+     # subcommand (`mise ls`, `gh pr view`; flags may follow it), or `mcp__codegraph__*`. A bare `"Bash"`, `Bash(*)`,
+     # `Bash(git push *)`, `Bash(rg:*)` is refused. `deny` entries are never checked.
+     r"^\s*\"(?!(Bash|PowerShell)\((ls|wc|printf|eza|git\s+(--version|status|log|show|ls-files|ls-tree|rev-parse"
      r"|describe|shortlog|cat-file|merge-base|rev-list|for-each-ref|branch\s+(--list|--show-current)|tag\s+--list"
-     r"|stash\s+list|worktree\s+list|config\s+(--get|--list))"
+     r"|stash\s+list|worktree\s+list)"
      r"|gh\s+(--version|status|search|auth\s+status|(repo|pr|issue|run|release)\s+(view|list|status|diff|checks))"
      r"|mise\s+(--version|ls|current|which|where|doctor|outdated|registry)"
-     r"|codegraph\s+(--version|init|sync|status|query|explore|files|context))(:\*)?\))"
-     r"(\*|[\w.-]+ \*|[^\"*()]*(:\*)?)\))?\""
-     r"|^\s*\"mcp__(?!codegraph__\*\")",
+     r"|codegraph\s+(--version|init|sync|status|query|explore|files|context))(\s+-{1,2}[\w-]+)*:\*\)\",?\s*$"
+     r"|mcp__codegraph__\*\",?\s*$)[^\"]*\",?\s*$",
      "NEVER allow-list a command outside the read-only allowlist (ls, wc, printf, eza whole; git, gh, mise, "
      "codegraph as read-only subcommands only): an allow rule skips auto mode's safety check, and rtk's hook "
      "auto-allows whatever it matches, so a file reader, writer, installer, shell, downloader, deleter or "
@@ -74,17 +73,24 @@ RULES = [
 COMMENT = re.compile(r"^\s*(#|//|;|<#|\{\{-?\s*/\*)")
 
 
-def violations(rel, lines):
+def violations(rel, lines, only=None):
     rel = rel.replace("\\", "/")
     if rel.endswith(".md"):  # docs describe the rules; never police prose
         return []
     if rel.endswith(".css"):  # multi-line /* */ comments
         lines = re.sub(r"/\*.*?\*/", "", "\n".join(lines), flags=re.S).splitlines()
     out = []
+    arr, in_allow = None, []  # which permissions array each line sits in (unknown = treated as allow)
+    for line in lines:
+        m = re.match(r'\s*"(allow|deny|ask)"\s*:\s*\[', line)
+        arr = m.group(1) if m else None if re.match(r"\s*\]", line) else arr
+        in_allow.append(arr in (None, "allow"))
     for rid, fre, lre, msg in RULES:
         if not re.search(fre, rel):
             continue
-        for line in lines:
+        for line, allow in zip(lines, in_allow):
+            if (rid == "claude-allow-risky" and not allow) or (only is not None and line not in only):
+                continue
             if not COMMENT.match(line) and re.search(lre, line):
                 out.append((rid, line.strip(), msg))
                 break
@@ -132,7 +138,18 @@ def hook():
         return 0
     if rel.startswith(".."):
         return 0
-    found = violations(rel, added_lines(tool, inp))
+    added = added_lines(tool, inp)
+    try:  # an Edit's lines alone don't say which array they are in: judge them inside the edited file
+        if tool != "Write" and re.search(RULES[-1][1], rel.replace("\\", "/")):
+            with open(os.path.abspath(path), encoding="utf-8") as f:
+                text = f.read()
+            for e in inp.get("edits") or [inp]:
+                text = text.replace(e.get("old_string", ""), e.get("new_string", ""), 1)
+            found = violations(rel, text.splitlines(), only=set(added))
+        else:
+            found = violations(rel, added)
+    except OSError:
+        found = violations(rel, added)
     for rid, line, msg in found:
         print(f"[never-rules:{rid}] {rel}: `{line}`\n{msg}", file=sys.stderr)
     return 2 if found else 0
@@ -195,7 +212,6 @@ def selftest():
         (".chezmoitemplates/claude-settings.json", '      "Bash(ssh:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "PowerShell(Set-Content:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "Bash(npx skills list:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git status --evil:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "mcp__other__tool",'),
     ]
     ok = [
@@ -215,6 +231,7 @@ def selftest():
         (".chezmoitemplates/claude-settings.json", '      "Bash(git branch --list:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "Bash(git *--output*)",'),
         (".chezmoitemplates/claude-settings.json", '      "Bash(git status:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(git status --porcelain:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "PowerShell(mise ls:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "Bash(codegraph explore:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "Bash(eza:*)",'),
@@ -224,10 +241,16 @@ def selftest():
         (".chezmoitemplates/claude-settings.json", '      "PowerShell(*AGENT_BROWSER_ARGS*)",'),
         (".chezmoitemplates/claude-settings.json", '      "mcp__codegraph__*"'),
     ]
+    cfg = ".chezmoitemplates/claude-settings.json"
+    bad += [(cfg, '      "Bash(git push *)",'), (cfg, '      "PowerShell(git config --get:*)",'),
+            (cfg, '      "Bash(git config --list:*)",')]
     for rel, line in bad:
         assert violations(rel, [line]), f"missed: {rel}: {line}"
-    for rel, line in ok:
-        assert not violations(rel, [line]), f"false positive: {rel}: {line}"
+    for rel, line in ok:  # a deny-style entry (mid-pattern `*`) is only legal inside a `deny` array
+        deny = rel == cfg and "*" in line.split("(", 1)[-1].rstrip('",)') and "codegraph__" not in line
+        assert not violations(rel, (['"deny": ['] if deny else []) + [line]), f"false positive: {rel}: {line}"
+    assert not violations(cfg, ['"deny": [', '      "Bash(git push *)",', '      "Bash(gh auth * -t*)",'])
+    assert violations(cfg, ['"deny": [', '],', '"allow": [', '      "Bash(git push *)",'])
     assert added_lines("Edit", {"old_string": "a\nmenu select", "new_string": "a\nmenu select\nb"}) == ["b"]
     print(f"selftest ok ({len(bad)} blocked, {len(ok)} allowed)")
     return 0

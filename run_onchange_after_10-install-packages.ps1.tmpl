@@ -112,6 +112,7 @@ $MiseDir  = Resolve-Root 'mise'  '{{ .miseDataDir | default (printf "%s/.local/s
 # SYSTEM, Administrators and this user. Inside the profile the default ACL already is the user's.
 # Idempotent: skipped once the root's ACL is protected (re-applying would re-walk every file).
 function Protect-Root([string]$Root) {
+  $Root = [IO.Path]::GetFullPath(($Root -replace '/', '\'))
   if ($Root -like "$env:USERPROFILE\*") { return }
   New-Item -ItemType Directory -Force -Path $Root | Out-Null
   if ((Get-Acl $Root).AreAccessRulesProtected) { return }

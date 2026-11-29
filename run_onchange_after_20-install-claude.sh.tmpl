@@ -172,8 +172,13 @@ if [ -e "$_unit" ]; then
 fi
 {{- else }}
 _unit="$HOME/.config/systemd/user/agentmemory.service"
-if [ -e "$_unit" ] && systemctl --user show-environment >/dev/null 2>&1; then
-  { systemctl --user disable --now agentmemory.service || true; } &&     rm -f "$_unit" && systemctl --user daemon-reload || fail "[agentmemory] systemd unit removal failed"
+if [ -e "$_unit" ]; then
+  # Stop it only where a user session answers; the unit file goes either way (no session = nothing to stop).
+  if systemctl --user show-environment >/dev/null 2>&1; then
+    { systemctl --user disable --now agentmemory.service || true; } && rm -f "$_unit" &&       systemctl --user daemon-reload || fail "[agentmemory] systemd unit removal failed"
+  else
+    rm -f "$_unit" || fail "[agentmemory] systemd unit removal failed"
+  fi
 fi
 {{- end }}
 unset _mise _unit
