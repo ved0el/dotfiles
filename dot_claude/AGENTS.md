@@ -73,8 +73,9 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `ECC_HOOK_PROFILE=standard` with GateGuard off (`ECC_GATEGUARD=off`), both in the managed `env`;
   its continuous-learning observer can't run on native Windows (it dies with the starting hook's
   Job Object), so part 2's hourly `ecc-learn` task runs the analysis there (`dot_local/bin/executable_ecc-learn`,
-  idle gate off: Remote Control/ssh work looks idle; a `claude` shim limits the unattended analyzer's
-  writes to that project's instinct folder, `--permission-mode dontAsk`); on Unix `dot_local/share/ecc-homunculus/config.json`
+  idle gate off: Remote Control/ssh work looks idle; a `claude` shim isolates the unattended
+  analyzer: `--setting-sources ""`, no MCP, no shell/web tools, Read of that project's folder and
+  writes to its instinct folder only, `--permission-mode dontAsk`); on Unix `dot_local/share/ecc-homunculus/config.json`
   turns ECC's own observer on (60 min). The global bucket (sessions outside a git repo) is skipped.
   ECC's rules aren't in the plugin — copy only what a project needs:
   `cp -r ~/.claude/plugins/cache/ecc/ecc/*/rules/{common,<lang>} .claude/rules/ecc/`
