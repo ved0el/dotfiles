@@ -32,8 +32,8 @@ command -v claude >/dev/null 2>&1 || \
 # source of truth and the rendered list doubles as this script's run_onchange fingerprint:
 # declaring a new marketplace/plugin re-fires the script, unrelated settings churn doesn't.
 # `plugin list`/`marketplace list` are local reads, so a box that already has everything
-# does no network work. Updating what IS installed is the user's, inside Claude (marketplaces
-# auto-update; dot_claude/AGENTS.md). grep -F over the --json dump keeps this jq-free.
+# does no network work. Updating what IS installed is the user's, inside Claude (third-party marketplaces
+# have autoUpdate off; nvd-rules-review proposes updates; dot_claude/AGENTS.md). grep -F over the --json dump keeps this jq-free.
 {{- $settings := includeTemplate "claude-settings.json" . | fromJson }}
 if command -v claude >/dev/null 2>&1; then
   have_mk=$(claude plugin marketplace list --json 2>/dev/null || true)
@@ -98,8 +98,10 @@ if [ -e "$HOME/.claude/skills/brandkit" ] || [ -e "$HOME/.claude/skills/humanize
     || fail "[skills] retired-skill cleanup failed"
 fi
 
+{{ if index $settings.enabledPlugins "agentmemory@agentmemory" -}}
 # agentmemory's server (the agentmemory plugin's hooks + MCP talk to it; mise tool in develop.toml)
-# at login: a systemd user unit (Linux) / LaunchAgent (macOS). It detaches its engine and exits,
+# at login, ONLY while the plugin is enabled in the template (otherwise the unit is stopped, disabled
+# and removed below): a systemd user unit (Linux) / LaunchAgent (macOS). It detaches its engine and exits,
 # so oneshot + RemainAfterExit / AbandonProcessGroup keep the engine alive; CI=1 keeps a first
 # run's onboarding non-interactive. mise's absolute path: neither gets shell activation.
 # Rewritten + (re)loaded only when the unit's content changes; loading also starts it now.
@@ -160,6 +162,22 @@ elif [ "$(cat "$_unit" 2>/dev/null)" != "$_want" ]; then
 fi
 {{- end }}
 unset _mise _unit _want
+{{ else -}}
+# agentmemory plugin OFF: no server at login. A unit an earlier apply wrote is stopped and removed.
+_mise=$(command -v mise || true)
+{{- if eq .chezmoi.os "darwin" }}
+_unit="$HOME/Library/LaunchAgents/local.agentmemory.plist"
+if [ -e "$_unit" ]; then
+  { launchctl bootout "gui/$(id -u)/local.agentmemory" 2>/dev/null || true; } &&     { [ -z "$_mise" ] || "$_mise" --cd "$HOME" exec -- agentmemory stop >/dev/null 2>&1 || true; } &&     rm -f "$_unit" || fail "[agentmemory] LaunchAgent removal failed"
+fi
+{{- else }}
+_unit="$HOME/.config/systemd/user/agentmemory.service"
+if [ -e "$_unit" ] && systemctl --user show-environment >/dev/null 2>&1; then
+  { systemctl --user disable --now agentmemory.service || true; } &&     rm -f "$_unit" && systemctl --user daemon-reload || fail "[agentmemory] systemd unit removal failed"
+fi
+{{- end }}
+unset _mise _unit
+{{ end -}}
 {{ end -}}
 
 {{ if .tools -}}

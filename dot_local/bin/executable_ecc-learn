@@ -12,13 +12,16 @@ root=$(ls -d "$HOME"/.claude/plugins/cache/ecc/ecc/*/skills/continuous-learning-
 # The analyzer runs unattended over tool output, which can carry injected instructions. A `claude`
 # shim first on PATH isolates it: no settings (the user's allow list, hooks, plugins), no MCP
 # servers, no shell or web tools; ECC's --allowedTools "Read,Write" becomes Read of that project's
-# folder and writes to its instinct folder only, and dontAsk refuses everything else.
+# folder and writes to its instinct folder only, and dontAsk refuses everything else. A call without
+# exactly one `Read,Write` argument (ECC changed its flags) exits 1 instead of running unscoped.
 real=$(command -v claude) || { echo "ecc-learn: claude not on PATH" >&2; exit 0; }
 shim=$(mktemp -d); trap 'rm -rf "$shim"' EXIT
 cat > "$shim/claude" <<EOF
 #!/usr/bin/env bash
 rel=\${PROJECT_DIR#\$HOME/}; inst=\${INSTINCTS_DIR#\$HOME/}
-args=(); for a in "\$@"; do [ "\$a" = "Read,Write" ] && a="Read(~/\$rel/**),Edit(~/\$inst/**)"; args+=("\$a"); done
+args=(); n=0
+for a in "\$@"; do [ "\$a" = "Read,Write" ] && { a="Read(~/\$rel/**),Edit(~/\$inst/**)"; n=\$((n+1)); }; args+=("\$a"); done
+[ "\$n" = 1 ] || { echo "ecc-learn shim: expected exactly one Read,Write argument" >&2; exit 1; }
 exec "$real" --setting-sources "" --strict-mcp-config --mcp-config '{"mcpServers":{}}' \\
   --disallowedTools "Bash,PowerShell,WebFetch,WebSearch" --permission-mode dontAsk "\${args[@]}"
 EOF

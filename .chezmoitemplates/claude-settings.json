@@ -23,14 +23,10 @@
       "PowerShell(eza:*)",
       "Bash(git status:*)",
       "PowerShell(git status:*)",
-      "Bash(git diff:*)",
-      "PowerShell(git diff:*)",
       "Bash(git log:*)",
       "PowerShell(git log:*)",
       "Bash(git show:*)",
       "PowerShell(git show:*)",
-      "Bash(git blame:*)",
-      "PowerShell(git blame:*)",
       "Bash(git ls-files:*)",
       "PowerShell(git ls-files:*)",
       "Bash(git ls-tree:*)",
@@ -160,6 +156,22 @@
       "PowerShell(*AGENT_BROWSER_ACTION_POLICY*)",
       "Bash(*AGENT_BROWSER_CONFIG*)",
       "PowerShell(*AGENT_BROWSER_CONFIG*)",
+      "Bash(git blame *--contents*)",
+      "PowerShell(git blame *--contents*)",
+      "Bash(agent-browser *--init-script*)",
+      "PowerShell(agent-browser *--init-script*)",
+      "Bash(agent-browser *--extension*)",
+      "PowerShell(agent-browser *--extension*)",
+      "Bash(agent-browser *--args*)",
+      "PowerShell(agent-browser *--args*)",
+      "Bash(agent-browser *--enable*)",
+      "PowerShell(agent-browser *--enable*)",
+      "Bash(*AGENT_BROWSER_INIT_SCRIPTS*)",
+      "PowerShell(*AGENT_BROWSER_INIT_SCRIPTS*)",
+      "Bash(*AGENT_BROWSER_ARGS*)",
+      "PowerShell(*AGENT_BROWSER_ARGS*)",
+      "Bash(*AGENT_BROWSER_ENABLE*)",
+      "PowerShell(*AGENT_BROWSER_ENABLE*)",
       "Read(~/.ssh/**)",
       "Edit(~/.ssh/**)",
       "Read(~/.gnupg/**)",
@@ -201,7 +213,41 @@
       "Read(**/.env)",
       "Edit(**/.env)",
       "Read(**/.env.*)",
-      "Edit(**/.env.*)"
+      "Edit(**/.env.*)",
+      "Read(~/.codex/**)",
+      "Edit(~/.codex/**)",
+      "Read(~/.agentmemory/**)",
+      "Edit(~/.agentmemory/**)",
+      "Read(~/AppData/Roaming/agentmemory/**)",
+      "Edit(~/AppData/Roaming/agentmemory/**)",
+      "Read(~/.local/share/ecc-homunculus/**/observations*.jsonl)",
+      "Edit(~/.local/share/ecc-homunculus/**/observations*.jsonl)",
+      "Read(~/AppData/Roaming/Mailspring/**)",
+      "Edit(~/AppData/Roaming/Mailspring/**)",
+      "Read(~/AppData/Roaming/BeeperTexts/**)",
+      "Edit(~/AppData/Roaming/BeeperTexts/**)",
+      "Read(~/AppData/Roaming/Microsoft/Credentials/**)",
+      "Edit(~/AppData/Roaming/Microsoft/Credentials/**)",
+      "Read(~/AppData/Local/Microsoft/Credentials/**)",
+      "Edit(~/AppData/Local/Microsoft/Credentials/**)",
+      "Read(~/AppData/Roaming/Microsoft/Protect/**)",
+      "Edit(~/AppData/Roaming/Microsoft/Protect/**)",
+      "Read(~/.npmrc)",
+      "Edit(~/.npmrc)",
+      "Read(~/.pypirc)",
+      "Edit(~/.pypirc)",
+      "Read(~/.cargo/credentials.toml)",
+      "Edit(~/.cargo/credentials.toml)",
+      "Read(~/.azure/**)",
+      "Edit(~/.azure/**)",
+      "Read(~/.config/gcloud/**)",
+      "Edit(~/.config/gcloud/**)",
+      "Read(~/.wrangler/**)",
+      "Edit(~/.wrangler/**)",
+      "Read(~/.config/.wrangler/**)",
+      "Edit(~/.config/.wrangler/**)",
+      "Read(~/AppData/Roaming/xdg.config/.wrangler/**)",
+      "Edit(~/AppData/Roaming/xdg.config/.wrangler/**)"
     ],
     "defaultMode": "auto"
   },
@@ -262,14 +308,14 @@
         "source": "github",
         "repo": "DietrichGebert/ponytail"
       },
-      "autoUpdate": true
+      "autoUpdate": false
     },
     "last30days-skill": {
       "source": {
         "source": "github",
         "repo": "mvanhorn/last30days-skill"
       },
-      "autoUpdate": true
+      "autoUpdate": false
     },
 {{- if .develop }}
     "agentmemory": {
@@ -277,7 +323,7 @@
         "source": "github",
         "repo": "rohitg00/agentmemory"
       },
-      "autoUpdate": true
+      "autoUpdate": false
     },
 {{- end }}
     "impeccable": {
@@ -285,21 +331,21 @@
         "source": "github",
         "repo": "pbakaus/impeccable"
       },
-      "autoUpdate": true
+      "autoUpdate": false
     },
     "cloudflare": {
       "source": {
         "source": "github",
         "repo": "cloudflare/skills"
       },
-      "autoUpdate": true
+      "autoUpdate": false
     },
     "ecc": {
       "source": {
         "source": "github",
         "repo": "affaan-m/ECC"
       },
-      "autoUpdate": true
+      "autoUpdate": false
     }
   },
   "skillOverrides": {

@@ -53,17 +53,23 @@ RULES = [
      "Write yasb alpha as rgba(), NEVER 8-digit hex: yasb 2.0.7 passes #RRGGBBAA to Qt raw, which reads "
      "it alpha-first. See dot_config/yasb/AGENTS.md."),
     ("claude-allow-risky", r"^\.chezmoitemplates/claude-settings\.json$",
-     # A risky tool passes only as `<tool> [<word>] <read-only subcommand>` (`mise ls`, `gh pr view`).
-     # Deny-style entries (a `*` mid-pattern, e.g. `git *--output*`) aren't allow rules and pass.
-     r"^\s*\"(Bash|PowerShell)(\((\*|(sudo|scoop|winget|choco|brew|apt|apt-get|npm|npx|pnpm|pnpx|yarn|bun|bunx"
-     r"|pip|pipx|uv|uvx|cargo|go|node|python|docker|mise|git|gh|curl|wget|irm|iwr|iex|Invoke-Expression"
-     r"|Invoke-WebRequest|Invoke-RestMethod|Start-Process|Remove-Item|rm|del|agent-browser|agent-desktop|rtk|delta|rg|fd|find|bat|cat|head|tail|less|more|jq|yq|sd|sed|awk|grep|Get-Content)\b"
-     r"((?!(\s+[\w-]+)?\s+(--version|version|status|diff|log|show|blame|ls|list|ls-files|ls-tree|rev-parse"
-     r"|describe|shortlog|cat-file|merge-base|rev-list|for-each-ref|current|which|where|doctor|outdated"
-     r"|registry|view|checks|search|--list|--get|--show-current)\b)[^\"*]*(:\*)?|\s+\*))\))?\"",
-     "NEVER allow-list a command that reads file contents (Read deny rules don't cover the shell), writes, installs packages, runs downloaded code, deletes files or "
-     "drives a logged-in browser: an allow rule skips auto mode's safety check, and rtk's hook auto-allows "
-     "whatever it matches. Read-only subcommands only. See dot_claude/AGENTS.md -> Settings."),
+     # An allow entry passes only as an allowlisted tool: `ls|wc|printf|eza` whole, or git/gh/mise/codegraph
+     # + a read-only subcommand (`mise ls`, `gh pr view`). Anything else is flagged: a bare `"Bash"`,
+     # `Bash(*)`, `Bash(word *)`, `Bash(...:*)`. Deny-style entries (a `*` mid-pattern, e.g.
+     # `git *--output*`, `fd -x *`) aren't allow rules and pass. Also any `mcp__` entry but codegraph's.
+     r"^\s*\"(Bash|PowerShell)(\((?!(ls|wc|printf|eza|git\s+(--version|status|log|show|ls-files|ls-tree|rev-parse"
+     r"|describe|shortlog|cat-file|merge-base|rev-list|for-each-ref|branch\s+(--list|--show-current)|tag\s+--list"
+     r"|stash\s+list|worktree\s+list|config\s+(--get|--list))"
+     r"|gh\s+(--version|status|search|auth\s+status|(repo|pr|issue|run|release)\s+(view|list|status|diff|checks))"
+     r"|mise\s+(--version|ls|current|which|where|doctor|outdated|registry)"
+     r"|codegraph\s+(--version|init|sync|status|query|explore|files|context))(:\*)?\))"
+     r"(\*|[\w.-]+ \*|[^\"*()]*(:\*)?)\))?\""
+     r"|^\s*\"mcp__(?!codegraph__\*\")",
+     "NEVER allow-list a command outside the read-only allowlist (ls, wc, printf, eza whole; git, gh, mise, "
+     "codegraph as read-only subcommands only): an allow rule skips auto mode's safety check, and rtk's hook "
+     "auto-allows whatever it matches, so a file reader, writer, installer, shell, downloader, deleter or "
+     "logged-in browser must never match. Read/Write/exec rules a project needs go in ITS settings. "
+     "See dot_claude/AGENTS.md -> Settings."),
 ]
 COMMENT = re.compile(r"^\s*(#|//|;|<#|\{\{-?\s*/\*)")
 
@@ -178,6 +184,19 @@ def selftest():
         (".chezmoitemplates/claude-settings.json", '      "Bash(rg:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "PowerShell(jq:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "Bash(agent-desktop:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(git diff:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "PowerShell(git blame:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(bash:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "PowerShell(pwsh:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(env:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(xargs:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(claude:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(chezmoi:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(ssh:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "PowerShell(Set-Content:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(npx skills list:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(git status --evil:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "mcp__other__tool",'),
     ]
     ok = [
         ("dot_config/zsh/conf.d/10-env.zsh", "unset MISE_GLOBAL_CONFIG_FILE MISE_CONFIG_DIR"),
@@ -195,6 +214,15 @@ def selftest():
         (".chezmoitemplates/claude-settings.json", '      "PowerShell(gh pr view:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "Bash(git branch --list:*)",'),
         (".chezmoitemplates/claude-settings.json", '      "Bash(git *--output*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(git status:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "PowerShell(mise ls:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(codegraph explore:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(eza:*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(fd -x *)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(git blame *--contents*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "Bash(agent-browser *--args*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "PowerShell(*AGENT_BROWSER_ARGS*)",'),
+        (".chezmoitemplates/claude-settings.json", '      "mcp__codegraph__*"'),
     ]
     for rel, line in bad:
         assert violations(rel, [line]), f"missed: {rel}: {line}"

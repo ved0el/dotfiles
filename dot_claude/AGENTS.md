@@ -8,13 +8,15 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`~/.claude/settings.json` is MERGED, not replaced.** `dot_claude/modify_settings.json` (a
   `chezmoi:modify-template`) merges the curated keys from `.chezmoitemplates/claude-settings.json`
   into the live file: objects merge one level deep with the curated entry winning,
-  `permissions.allow` and each `hooks` event are unions (a tool-installed hook such as herdr's
-  SessionStart survives a curated one on the same event), scalars are replaced, live-only keys
+  `permissions.allow`, `permissions.deny` and each `hooks` event are unions (a tool-installed hook such as herdr's
+  SessionStart survives a curated one on the same event; a live-only deny survives too), scalars are replaced, live-only keys
   are kept.
   - Machine-local edits survive `cza`; a curated value Claude overwrote (e.g. a marketplace's
     `autoUpdate`) comes back.
   - Deleting a curated entry, or changing a hook's command, does NOT delete the old one live —
-    remove it by hand too.
+    remove it by hand too. Exception: the `$retired` block of `modify_settings.json` unsets keys and
+    drops retired `permissions.allow` entries (the broad ones this list once had: whole `git`/`npx`/
+    `find`/`rg`/`head`/`scoop`/`winget`/`Remove-Item`, `git diff`/`git blame`) on every apply.
   - Output is sorted `toPrettyJson`; the first apply after Claude reorders keys shows `M`.
   - Never symlink it: Claude saves by rename, replacing the link.
 - The template is a template only so `statusLine.command` can branch per OS.
@@ -24,14 +26,20 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   auto mode's safety check, and **rtk's hook returns `allow` for any command an allow rule matches**
   (with `Bash(git:*)` it auto-ran `git push --force`). No file-content readers either (rg, fd,
   bat, cat, head, jq, yq, …): the Read/Edit secret-path denies (`~/.ssh`, `.env*`, gh/Claude
-  tokens, Brave/Zen/agent-browser data) don't cover the shell. So: git/gh/mise/codegraph as
+  tokens, Codex/agentmemory/ECC-observation/Mailspring/Beeper data, cloud and package-manager
+  credentials, Windows credential stores, Brave/Zen/agent-browser data) don't cover the shell. `~/.noovado` and the
+  transcripts are NOT denied: `nvd-rates` and `nvd-rules-review` read them. So: git/gh/mise/codegraph as
   read-only SUBCOMMANDS (`git status`, `gh pr view`, `mise ls`, `codegraph explore`, …), `ls`/`wc`/
   `eza` whole, and `deny` (also guards the classifier path) for exec/write/escape flags (`rg --pre`,
-  `fd -x/--exec`, `bat --pager`, `yq -i`, `git --output/--ext-diff/--no-index`, agent-browser
-  policy overrides). NEVER allow a whole git/gh, package managers, runtimes, downloaders, deletes,
-  file readers, `rtk` (proxies anything), `agent-browser` or `agent-desktop` — hook-enforced.
+  `fd -x/--exec`, `bat --pager`, `yq -i`, `git --output/--ext-diff/--no-index`, `git blame --contents`,
+  agent-browser policy overrides and its `--init-script/--extension/--args/--enable` flags + env
+  twins). `git diff`/`git blame` are NOT allowed: they read files outside the repo. NEVER allow a whole git/gh, package managers, runtimes, downloaders, deletes,
+  file readers, `rtk` (proxies anything), `agent-browser` or `agent-desktop` — hook-enforced as an
+  ALLOWLIST: an entry passes only for `ls`/`wc`/`printf`/`eza` or git/gh/mise/codegraph read-only
+  subcommands (+ `mcp__codegraph__*`), so a new shell, `env`, `xargs`, `claude`, `chezmoi`, `ssh`,
+  `Set-Content` or `npx …` entry is refused.
   Write/exec rules a project needs go in ITS `.claude/settings.json` (or `settings.local.json`).
-  Union merge: remove a dropped entry from the live file by hand too.
+  Union merge: remove a dropped entry from the live file by hand too (or add it to `$retired`).
   Test what rtk auto-allows: `printf '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | rtk hook claude`
   (`"permissionDecision":"allow"` = runs unchecked).
 - **No `model` key**: picking "Default" in `/model` deletes the key, so a tracked value drifts.
@@ -59,12 +67,15 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `enabledPlugins` id. Both lists are local reads (zero network when complete). `-y` is required
   (no TTY). A failed call fails the script (Windows: `Invoke-Step`; Unix: `fail` + exit 1 at the end), so chezmoi retries it.
 - **Updating is the user's, inside Claude — NOT `czu`** (`czu` = git pull + apply, i.e. install
-  what's missing). Marketplaces auto-update (below); by hand: `claude plugin marketplace update`
-  then `claude plugin update <id>` (`marketplace update` alone doesn't move installed plugin code),
+  what's missing). Third-party marketplaces do NOT auto-update (below): `nvd-rules-review` runs
+  `claude plugin marketplace update` and proposes each plugin update; by hand: the same, then
+  `claude plugin update <id>` (`marketplace update` alone doesn't move installed plugin code),
   and `npx -y skills update -g -y` for skills. Don't re-add an update script to chezmoi.
 - **`claude-plugins-official` IS declared** in `extraKnownMarketplaces`: a fresh box doesn't have
   it registered, and every `@claude-plugins-official` install would fail.
-- Every third-party marketplace has `"autoUpdate": true`; the official one auto-updates by default.
+- Every third-party marketplace has `"autoUpdate": false` (plugin code runs with the user's rights: an
+  update is read before it lands); the official one auto-updates by default. Claude's own `marketplace add`
+  may drop the key on the first run; the merge puts it back.
 - Id lists render from the template via `includeTemplate … | fromJson` (single source); the
   rendered ids are part 2's run_onchange fingerprint.
 - **`false` in `enabledPlugins` = installed but OFF** (both loops ignore the value). To remove a
@@ -75,7 +86,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   Job Object), so part 2's hourly `ecc-learn` task runs the analysis there (`dot_local/bin/executable_ecc-learn`,
   idle gate off: Remote Control/ssh work looks idle; a `claude` shim isolates the unattended
   analyzer: `--setting-sources ""`, no MCP, no shell/web tools, Read of that project's folder and
-  writes to its instinct folder only, `--permission-mode dontAsk`); on Unix `dot_local/share/ecc-homunculus/config.json`
+  writes to its instinct folder only, `--permission-mode dontAsk`; the shim exits 1 unless exactly one
+  argument is `Read,Write`, so a changed ECC flag fails instead of running unscoped); on Unix `dot_local/share/ecc-homunculus/config.json`
   turns ECC's own observer on (60 min). The global bucket (sessions outside a git repo) is skipped.
   `ECC_INSTINCT_CONFIDENCE_THRESHOLD=1` (managed `env`): ECC injects no instinct into sessions (its
   default is 0.7, up to 6); a lesson takes effect only as a rule the user approved in
@@ -86,7 +98,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **Memory = agentmemory** (`agentmemory@agentmemory`, `develop` only: its hooks + MCP bridge run
   `node`). **Plugin OFF for now (`false`)**: it hooked every tool call like ECC's observer and had
   distilled nothing after 65 sessions; Claude's own memory + ECC instincts cover the job. The
-  server still starts at logon; `true` turns the plugin back on. It replaced claude-mem (part 2 uninstalls `claude-mem@thedotmack` once; `~/.claude-mem/`
+  server is registered only while the template says `true` (while `false`, part 2 stops and removes an
+  existing logon task / systemd unit / LaunchAgent); `true` turns the plugin and the server back on. It replaced claude-mem (part 2 uninstalls `claude-mem@thedotmack` once; `~/.claude-mem/`
   data is left alone). Two halves:
   - the **plugin** (hooks, MCP, skills) — marketplace install; `userConfig` URL/secret stay empty
     for the local server;

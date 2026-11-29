@@ -24,7 +24,10 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   part 1 calls it again right before `mise install`, once mise's shims are on PATH.
 - **`SCOOP` / `MISE_DATA_DIR` are User scope, set BEFORE installing** (the installers read them;
   default `~/.local/share/{scoop,mise}`); their shims go on User PATH. An existing root elsewhere
-  is kept with a warning — never moved (scoop's shims/junctions hold absolute paths). Part 2 is a
+  is kept with a warning — never moved (scoop's shims/junctions hold absolute paths). A root OUTSIDE the user
+  profile (another drive inherits "Authenticated Users: Modify") gets `Protect-Root` (part 1, via `Invoke-Step`):
+  `icacls /inheritance:r`, full control for SYSTEM, Administrators and the user, `(OI)(CI)RX` for
+  `*S-1-5-32-545` and `*S-1-5-11`, skipped once the ACL is protected. Part 2 is a
   separate process: it reloads both from User env. `MISE_DATA_DIR` is NOT a NEVER var.
 - **scoop `no_junction`** — `sshd` profile only (its one-time `scoop reset *` fails while an app runs, so clients skip it); set before any install; a junction-era install is `scoop reset *` once:
   sshd runs with RedirectionGuard, which won't follow a non-admin junction, so a shim through

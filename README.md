@@ -66,7 +66,7 @@ existing scoop/mise elsewhere is kept, not moved.
 |---|---|---|
 | base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins (incl. impeccable) |
 | **tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, vivid, …), delta for git |
-| **develop** | off | language runtimes via mise (`conf.d/develop.toml`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine; need node) · Windows: scoop `make` (Linux: apt) |
+| **develop** | off | language runtimes via mise (`conf.d/develop.toml`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
 | **apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
 | **wm** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
 | **sshd** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes: keep Claude reachable across reboots (any other box with herdr: just run `herdr` after a reboot — it restores the layout and resumes every Claude pane): `herdr server` (holds the panes; after a restart resumes each Claude conversation; Remote Control is turned on by hand per session) + `hc server start` (herdr-core: what herdr-app and `hc ls`/`hc attach` connect to; a separate daemon, its terminals are not herdr's panes; hc comes from its official installer on every `tools` box) + `claude remote-control` (start new sessions from claude.ai / the app, no SSH), all at boot — Linux: systemd user units + linger · Windows: logon tasks (needs autologon; the console is locked right after it). One-time: `claude auth login` and an interactive `claude remote-control` run |
@@ -110,8 +110,11 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   policy of its own, so every call goes through Claude's permission prompt and `~/.claude/CLAUDE.md`
   keeps it off terminals, browsers, password managers, mail/chat and system settings.
 - **Claude permissions:** only read-only commands are auto-allowed (git/gh/mise read subcommands,
-  `ls`, `wc`, `eza`, codegraph); everything else goes through auto mode's check. Secrets and browser
-  data (`~/.ssh`, `.env*`, gh/Claude tokens, Brave/Zen/agent profiles) are denied to Read/Edit.
+  `ls`, `wc`, `eza`, codegraph; a hook refuses any other entry); everything else goes through auto mode's check. Secrets,
+  other apps' data and browser data (`~/.ssh`, `.env*`, cloud/package-manager credentials, gh/Claude/Codex tokens, mail and chat
+  stores, agentmemory and ECC observations, Brave/Zen/agent profiles) are denied to Read/Edit.
+- **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
+  The rules review (`nvd-rules-review`) refreshes the catalogs and proposes each update; you approve it.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: English by default,
   common doc standards, `AGENTS.md` as each project's instruction file, and no project's details in
   another project. ECC learns instincts from your sessions (on Windows an hourly `ecc-learn` task
@@ -145,6 +148,8 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   Windows PowerShell with every pwsh closed: `Get-AppxPackage Microsoft.PowerShell | Remove-AppxPackage`.
 - Visual C++ 2015-2022 runtimes (x64 + x86) from winget, upgraded to the newest on every
   bootstrap run — the one step that shows a UAC prompt (a system-wide runtime).
+- A scoop or mise root outside your user profile (another drive) gets a locked-down ACL: read and execute for
+  Users, full control only for you, SYSTEM and Administrators (an inherited "Modify" would let any local account swap a tool you run).
 - `gsudo` (scoop) for elevation; ssh = Windows' built-in OpenSSH (git uses it via `core.sshCommand`).
 - SSH into the machine (`sshd` profile): scoop runs with `no_junction`, so its shims (git,
   starship…) work in an sshd session too (sshd won't follow scoop's `current` junctions).

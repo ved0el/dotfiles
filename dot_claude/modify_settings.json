@@ -2,8 +2,8 @@
 {{- /* Merge the curated keys from .chezmoitemplates/claude-settings.json into the LIVE
      ~/.claude/settings.json instead of replacing it: Claude writes machine-local keys
      (plugin toggles, approved commands) here all the time. Object-valued keys merge one
-     level deep with the curated entry winning; permissions.allow and each hooks event are
-     unions (a tool-installed hook like herdr's SessionStart survives a curated hook on the
+     level deep with the curated entry winning; permissions.allow, permissions.deny and each
+     hooks event are unions (a tool-installed hook like herdr's SessionStart survives a curated hook on the
      same event); scalars are replaced. Keys only the live file has are kept. */ -}}
 {{- $live := dict -}}
 {{- if .chezmoi.stdin -}}{{- $live = fromJson .chezmoi.stdin -}}{{- end -}}
@@ -16,6 +16,7 @@
 {{-     range $kk, $vv := $v -}}{{- $_ := set $m $kk $vv -}}{{- end -}}
 {{-     if eq $k "permissions" -}}
 {{-       $_ := set $m "allow" (concat (default list (get $v "allow")) (default list (get $old "allow")) | uniq) -}}
+{{-       $_ := set $m "deny" (concat (default list (get $v "deny")) (default list (get $old "deny")) | uniq) -}}
 {{-     end -}}
 {{-     if eq $k "hooks" -}}
 {{-       range $ev, $entries := $v -}}
@@ -39,5 +40,20 @@
 {{- range $k, $keys := $retired -}}
 {{-   $m := get $live $k -}}
 {{-   if kindIs "map" $m -}}{{- range $keys -}}{{- $_ := unset $m . -}}{{- end -}}{{- end -}}
+{{- end -}}
+{{- /* Retired allow entries (security audit): the union above keeps live-only allow entries, so a
+     rule dropped from the template, or one too broad (a whole git/npx/find, an rg/head file reader,
+     scoop/winget/Remove-Item) that an older apply or a "don't ask again" left live, is removed here.
+     ponytail: one-shot; delete once every box has applied it. */ -}}
+{{- $perms := get $live "permissions" -}}
+{{- if kindIs "map" $perms -}}
+{{-   $drop := list -}}
+{{-   range (list "npx" "pnpx" "pnpm" "head" "git" "find" "fd" "rg" "codegraph" "scoop" "winget" "Remove-Item") -}}
+{{-     $drop = concat $drop (list (printf "Bash(%s:*)" .) (printf "PowerShell(%s:*)" .)) -}}
+{{-   end -}}
+{{-   $drop = concat $drop (list "Bash(git diff:*)" "PowerShell(git diff:*)" "Bash(git blame:*)" "PowerShell(git blame:*)") -}}
+{{-   $keep := list -}}
+{{-   range (default list (get $perms "allow")) -}}{{- if not (has . $drop) -}}{{- $keep = append $keep . -}}{{- end -}}{{- end -}}
+{{-   $_ := set $perms "allow" $keep -}}
 {{- end -}}
 {{ toPrettyJson $live }}

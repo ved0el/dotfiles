@@ -106,6 +106,21 @@ function Resolve-Root([string]$Name, [string]$Want, [string]$Have) {
 $scoopCmd = Get-Command scoop -ErrorAction SilentlyContinue
 $ScoopDir = Resolve-Root 'scoop' '{{ .scoopDir | default (printf "%s/.local/share/scoop" .chezmoi.homeDir) }}' $(if ($scoopCmd) { Split-Path (Split-Path $scoopCmd.Source) })
 $MiseDir  = Resolve-Root 'mise'  '{{ .miseDataDir | default (printf "%s/.local/share/mise" .chezmoi.homeDir) }}' ([Environment]::GetEnvironmentVariable('MISE_DATA_DIR', 'User'))
+# A scoop/mise root OUTSIDE the user profile (e.g. on another drive) inherits its drive's ACL, usually
+# "Authenticated Users: Modify": any other local account could replace a binary this user runs.
+# Cut the inheritance and grant read+execute only to Users / Authenticated Users, full control to
+# SYSTEM, Administrators and this user. Inside the profile the default ACL already is the user's.
+# Idempotent: skipped once the root's ACL is protected (re-applying would re-walk every file).
+function Protect-Root([string]$Root) {
+  if ($Root -like "$env:USERPROFILE\*") { return }
+  New-Item -ItemType Directory -Force -Path $Root | Out-Null
+  if ((Get-Acl $Root).AreAccessRulesProtected) { return }
+  $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  Invoke-Step "acl $Root" {
+    icacls $Root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*${me}:(OI)(CI)F" `
+      '*S-1-5-32-545:(OI)(CI)RX' '*S-1-5-11:(OI)(CI)RX'
+  }
+}
 foreach ($kv in @(@('SCOOP', $ScoopDir), @('MISE_DATA_DIR', $MiseDir))) {
   [Environment]::SetEnvironmentVariable($kv[0], $kv[1], 'User')
   Set-Item "env:$($kv[0])" $kv[1]
@@ -120,6 +135,7 @@ if (-not $scoopCmd -and -not (Test-Path (Join-Path $ScoopDir 'shims\scoop.ps1'))
   if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) { Complete-Bootstrap 'part 1'; exit 1 }
 }
 Add-UserPath (Join-Path $ScoopDir 'shims')
+Protect-Root $ScoopDir
 {{ if .sshd -}}
 # sshd profile only (an SSH server). no_junction, BEFORE any install: shims and PATH point at apps\<app>\<version>, not the
 # apps\<app>\current junction. sshd runs with RedirectionGuard (since KB5074105), which won't
@@ -200,6 +216,7 @@ exit 0
 if (-not (Get-Command mise -ErrorAction SilentlyContinue)) { Invoke-Step 'mise' { scoop install mise } }
 # mise's shims, for what runs outside the profile's `mise env` injection (GUI apps, tasks).
 Add-UserPath (Join-Path $MiseDir 'shims')
+Protect-Root $MiseDir
 
 # Windows-only scoop extras, guarded on the command. gsudo (also ships a `sudo` shim; where
 # Windows' own sudo is enabled, System32\sudo.exe wins — `gsudo` always works). A font ships NO
