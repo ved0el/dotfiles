@@ -2,7 +2,8 @@
 """PreToolUse guard for this repo's NEVER rules (see AGENTS.md and the nested AGENTS.md files).
 
 Hook mode (stdin = Claude Code hook JSON): exit 2 + stderr blocks the edit and tells Claude why.
-Only ADDED, non-comment lines are checked, so docs and "# never do X" comments stay legal.
+Only ADDED, non-comment lines are checked, so docs and "# never do X" comments stay legal. The Claude
+settings template is the exception: its whole new content is parsed and `permissions.allow` judged.
   --scan      check every tracked file as if it were newly written (CI: the repo must be clean)
   --selftest  run the built-in cases
 Keep each rule's text in sync with the AGENTS.md section it points to.
@@ -52,49 +53,120 @@ RULES = [
      r"#[0-9a-fA-F]{8}\b",
      "Write yasb alpha as rgba(), NEVER 8-digit hex: yasb 2.0.7 passes #RRGGBBAA to Qt raw, which reads "
      "it alpha-first. See dot_config/yasb/AGENTS.md."),
-    ("claude-allow-risky", r"^\.chezmoitemplates/claude-settings\.json$",
-     # Applied only to lines inside the `allow` array (see violations). Every string entry there must be
-     # `<tool>(<read-only form>:*)`: `ls|wc|printf|eza` whole, or git/gh/mise/codegraph + a read-only
-     # subcommand (`mise ls`, `gh pr view`; flags may follow it), or `mcp__codegraph__*`. A bare `"Bash"`, `Bash(*)`,
-     # `Bash(git push *)`, `Bash(rg:*)` is refused. `deny` entries are never checked.
-     r"^\s*\"(?!(Bash|PowerShell)\((ls|wc|printf|eza|git\s+(--version|status|log|show|ls-files|ls-tree|rev-parse"
-     r"|describe|shortlog|cat-file|merge-base|rev-list|for-each-ref|branch\s+(--list|--show-current)|tag\s+--list"
-     r"|stash\s+list|worktree\s+list)"
-     r"|gh\s+(--version|status|search|auth\s+status|(repo|pr|issue|run|release)\s+(view|list|status|diff|checks))"
-     r"|mise\s+(--version|ls|current|which|where|doctor|outdated|registry)"
-     r"|codegraph\s+(--version|init|sync|status|query|explore|files|context))(\s+-{1,2}[\w-]+)*:\*\)\",?\s*$"
-     r"|mcp__codegraph__\*\",?\s*$)[^\"]*\",?\s*$",
-     "NEVER allow-list a command outside the read-only allowlist (ls, wc, printf, eza whole; git, gh, mise, "
-     "codegraph as read-only subcommands only): an allow rule skips auto mode's safety check, and rtk's hook "
-     "auto-allows whatever it matches, so a file reader, writer, installer, shell, downloader, deleter or "
-     "logged-in browser must never match. Read/Write/exec rules a project needs go in ITS settings. "
-     "See dot_claude/AGENTS.md -> Settings."),
 ]
 COMMENT = re.compile(r"^\s*(#|//|;|<#|\{\{-?\s*/\*)")
 
+# claude-allow-risky: the settings template is parsed, not scanned by line (layouts fooled a line scan).
+SETTINGS = r"^\.chezmoitemplates/claude-settings\.json$"
+# Every `permissions.allow` string must fullmatch: `ls|wc|printf|eza` whole, git/gh/mise/codegraph + a
+# read-only subcommand (flags may follow it), or `mcp__codegraph__*`. `deny`/`ask` are never judged.
+ALLOW_OK = re.compile(
+    r"(Bash|PowerShell)\((ls|wc|printf|eza|git\s+(--version|status|log|show|ls-files|ls-tree|rev-parse"
+    r"|describe|shortlog|cat-file|merge-base|rev-list|for-each-ref|branch\s+(--list|--show-current)|tag\s+--list"
+    r"|stash\s+list|worktree\s+list)"
+    r"|gh\s+(--version|status|search|auth\s+status|(repo|pr|issue|run|release)\s+(view|list|status|diff|checks))"
+    r"|mise\s+(--version|ls|current|which|where|doctor|outdated|registry)"
+    r"|codegraph\s+(--version|init|sync|status|query|explore|files|context))(\s+-{1,2}[\w-]+)*:\*\)"
+    r"|mcp__codegraph__\*")
+ALLOW_MSG = ("NEVER allow-list a command outside the read-only allowlist (ls, wc, printf, eza whole; git, gh, "
+             "mise, codegraph as read-only subcommands only): an allow rule skips auto mode's safety check, and "
+             "rtk's hook auto-allows whatever it matches, so a file reader, writer, installer, shell, downloader, "
+             "deleter or logged-in browser must never match. Read/Write/exec rules a project needs go in ITS "
+             "settings. See dot_claude/AGENTS.md -> Settings.")
+# Directives that emit nothing: comments, if/else/end, variable assignment. range/with/`else with` rebind
+# `.`, so `.chezmoi.homeDir` inside them could emit anything: refused like any other directive.
+SILENT = re.compile(r"\{\{-?\s*(/\*|if\b|else\s*(if\b|-?\}\})|end\s*-?\}\}|\$\w+\s*:?=)")
+# The only text-emitting directives allowed, and only inside a JSON string: their output can't hold `"` or
+# `\`, so it can't close the string and inject entries. Any other emitting directive blocks the edit.
+EMIT_OK = re.compile(r'\{\{-?\s*(\.chezmoi\.homeDir|includeTemplate\s+"agentmemory-port"\s+\.)\s*-?\}\}')
+# Where Go ends a directive: a `}}` inside a comment or a "…", `…`, '…' literal does not end it.
+GO_COMMENT = re.compile(r"\{\{(-\s)?\s*/\*.*?\*/\s*(\s-)?\}\}", re.S)
+GO_ACTION = re.compile(r"""\{\{(?:"(?:\\.|[^"\\])*"|`[^`]*`|'(?:\\.|[^'\\])*'|[^"`'}]|\}(?!\}))*\}\}""", re.S)
+TEMPLATED = "{{templated}}"  # stands in for emitted text inside a string: never an allowlisted form
 
-def violations(rel, lines, only=None):
+
+class Pairs(list):
+    """A JSON object as its (key, value) pairs: a duplicated key keeps every value, so each is judged."""
+
+
+def settings_json(text):
+    """The template with its {{ }} directives removed, parsed to Pairs. Raises ValueError (callers fail closed).
+    Both branches of an if/else are kept; a directive that emits text outside a JSON string is refused,
+    since what it emits cannot be judged."""
+    out, i, in_str = [], 0, False
+    while i < len(text):
+        if text.startswith("{{", i):
+            comment = re.match(r"\{\{(-\s)?\s*/\*", text[i:])
+            m = (GO_COMMENT if comment else GO_ACTION).match(text, i)
+            if not m:
+                raise ValueError(f"unclosed directive at `{text[i:i + 40]}`")
+            d = m.group(0)
+            if not SILENT.match(d):
+                if not (in_str and EMIT_OK.fullmatch(d)):
+                    raise ValueError(f"`{d}` emits text the hook can't judge (allowed: .chezmoi.homeDir and "
+                                     "includeTemplate \"agentmemory-port\" ., inside a JSON string)")
+                out.append(TEMPLATED)
+            i = m.end()
+            continue
+        c = text[i]
+        if in_str and c == "\\":
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        in_str ^= c == '"'
+        out.append(c)
+        i += 1
+    doc = json.loads("".join(out), object_pairs_hook=Pairs)
+    if not isinstance(doc, Pairs):
+        raise ValueError("top level is not an object")
+    return doc
+
+
+def allow_violations(text):
+    try:
+        allow = []
+        for k, perms in settings_json(text):
+            if k == "permissions":
+                if not isinstance(perms, Pairs):
+                    raise ValueError("permissions is not an object")
+                for k2, a in perms:
+                    if k2 == "allow":
+                        if type(a) is not list:
+                            raise ValueError("permissions.allow is not an array")
+                        allow += a
+    except ValueError as e:
+        return [("claude-allow-risky", "(file)",
+                 f"Blocked: the new content can't be checked ({e}). It must be valid JSON once its {{{{ }}}} "
+                 "directives are removed, so every permissions.allow entry can be judged.")]
+    return [("claude-allow-risky", json.dumps(a), ALLOW_MSG) for a in allow
+            if not (isinstance(a, str) and ALLOW_OK.fullmatch(a))]
+
+
+def violations(rel, lines):
     rel = rel.replace("\\", "/")
     if rel.endswith(".md"):  # docs describe the rules; never police prose
         return []
     if rel.endswith(".css"):  # multi-line /* */ comments
         lines = re.sub(r"/\*.*?\*/", "", "\n".join(lines), flags=re.S).splitlines()
     out = []
-    arr, in_allow = None, []  # which permissions array each line sits in (unknown = treated as allow)
-    for line in lines:
-        m = re.match(r'\s*"(allow|deny|ask)"\s*:\s*\[', line)
-        arr = m.group(1) if m else None if re.match(r"\s*\]", line) else arr
-        in_allow.append(arr in (None, "allow"))
     for rid, fre, lre, msg in RULES:
         if not re.search(fre, rel):
             continue
-        for line, allow in zip(lines, in_allow):
-            if (rid == "claude-allow-risky" and not allow) or (only is not None and line not in only):
-                continue
+        for line in lines:
             if not COMMENT.match(line) and re.search(lre, line):
                 out.append((rid, line.strip(), msg))
                 break
     return out
+
+
+def apply_edits(text, inp):
+    """The file after an Edit/MultiEdit, as Claude Code would write it."""
+    for e in inp.get("edits") or [inp]:
+        old, new = e.get("old_string", ""), e.get("new_string", "")
+        if old not in text:
+            raise ValueError("old_string is not in the file")
+        text = text.replace(old, new) if e.get("replace_all") else text.replace(old, new, 1)
+    return text
 
 
 def added_lines(tool, inp):
@@ -138,18 +210,17 @@ def hook():
         return 0
     if rel.startswith(".."):
         return 0
-    added = added_lines(tool, inp)
-    try:  # an Edit's lines alone don't say which array they are in: judge them inside the edited file
-        if tool != "Write" and re.search(RULES[-1][1], rel.replace("\\", "/")):
-            with open(os.path.abspath(path), encoding="utf-8") as f:
-                text = f.read()
-            for e in inp.get("edits") or [inp]:
-                text = text.replace(e.get("old_string", ""), e.get("new_string", ""), 1)
-            found = violations(rel, text.splitlines(), only=set(added))
-        else:
-            found = violations(rel, added)
-    except OSError:
-        found = violations(rel, added)
+    found = violations(rel, added_lines(tool, inp))
+    if re.search(SETTINGS, rel.replace("\\", "/")):
+        try:
+            if tool == "Write":
+                text = inp.get("content", "")
+            else:
+                with open(os.path.abspath(path), encoding="utf-8") as f:
+                    text = apply_edits(f.read(), inp)
+            found += allow_violations(text)
+        except (OSError, UnicodeDecodeError, ValueError) as e:  # fail closed
+            found.append(("claude-allow-risky", "(file)", f"Blocked: can't build the edited file to check it ({e})."))
     for rid, line, msg in found:
         print(f"[never-rules:{rid}] {rel}: `{line}`\n{msg}", file=sys.stderr)
     return 2 if found else 0
@@ -163,10 +234,11 @@ def scan():
             continue
         try:
             with open(os.path.join(SOURCE, rel), encoding="utf-8") as f:
-                lines = f.read().splitlines()
+                text = f.read()
         except (UnicodeDecodeError, OSError):
             continue
-        for rid, line, msg in violations(rel, lines):
+        for rid, line, msg in violations(rel, text.splitlines()) + (
+                allow_violations(text) if re.search(SETTINGS, rel) else []):
             print(f"{rel}: [{rid}] `{line}`", file=sys.stderr)
             bad += 1
     return 1 if bad else 0
@@ -189,30 +261,6 @@ def selftest():
         ("run_onchange_after_10-install-packages.ps1.tmpl", "scoop config use_external_7zip true"),
         ("dot_config/zsh/conf.d/50-completions.zsh", "zstyle ':completion:*' menu select"),
         ("dot_config/yasb/styles.css", "  background-color: #11111b8c;"),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(scoop:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(npx:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(Remove-Item:*)"'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git push:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git *)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(gh api:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(mise install:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(rg:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(jq:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(agent-desktop:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git diff:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(git blame:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(bash:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(pwsh:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(env:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(xargs:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(claude:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(chezmoi:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(ssh:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(Set-Content:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(npx skills list:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "mcp__other__tool",'),
     ]
     ok = [
         ("dot_config/zsh/conf.d/10-env.zsh", "unset MISE_GLOBAL_CONFIG_FILE MISE_CONFIG_DIR"),
@@ -226,33 +274,87 @@ def selftest():
         ("dot_config/yasb/styles.css", "  color: #ff5189;  --crust-glass: rgba(17, 17, 27, 0.55);"),
         ("dot_config/yasb/styles.css", "/* never #11111b8c,\n   it is read alpha-first */"),
         ("dot_config/komorebi/AGENTS.md", "NEVER wrap it in `conhost.exe --headless`"),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(mise ls:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(gh pr view:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git branch --list:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git *--output*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git status:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git status --porcelain:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(mise ls:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(codegraph explore:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(eza:*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(fd -x *)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(git blame *--contents*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "Bash(agent-browser *--args*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "PowerShell(*AGENT_BROWSER_ARGS*)",'),
-        (".chezmoitemplates/claude-settings.json", '      "mcp__codegraph__*"'),
     ]
-    cfg = ".chezmoitemplates/claude-settings.json"
-    bad += [(cfg, '      "Bash(git push *)",'), (cfg, '      "PowerShell(git config --get:*)",'),
-            (cfg, '      "Bash(git config --list:*)",')]
     for rel, line in bad:
         assert violations(rel, [line]), f"missed: {rel}: {line}"
-    for rel, line in ok:  # a deny-style entry (mid-pattern `*`) is only legal inside a `deny` array
-        deny = rel == cfg and "*" in line.split("(", 1)[-1].rstrip('",)') and "codegraph__" not in line
-        assert not violations(rel, (['"deny": ['] if deny else []) + [line]), f"false positive: {rel}: {line}"
-    assert not violations(cfg, ['"deny": [', '      "Bash(git push *)",', '      "Bash(gh auth * -t*)",'])
-    assert violations(cfg, ['"deny": [', '],', '"allow": [', '      "Bash(git push *)",'])
+    for rel, line in ok:
+        assert not violations(rel, [line]), f"false positive: {rel}: {line}"
     assert added_lines("Edit", {"old_string": "a\nmenu select", "new_string": "a\nmenu select\nb"}) == ["b"]
-    print(f"selftest ok ({len(bad)} blocked, {len(ok)} allowed)")
+
+    # claude-allow-risky: refused in `allow`, legal in `deny` / `ask`
+    risky = ["PowerShell(scoop:*)", "Bash(npx:*)", "PowerShell(Remove-Item:*)", "Bash", "Bash(*)", "Bash(git:*)",
+             "Bash(git push:*)", "Bash(git *)", "Bash(git push *)", "PowerShell(gh api:*)", "Bash(mise install:*)",
+             "Bash(rg:*)", "PowerShell(jq:*)", "Bash(agent-desktop:*)", "Bash(git diff:*)",
+             "PowerShell(git blame:*)", "Bash(bash:*)", "PowerShell(pwsh:*)", "Bash(env:*)", "Bash(xargs:*)",
+             "Bash(claude:*)", "Bash(chezmoi:*)", "Bash(ssh:*)", "PowerShell(Set-Content:*)",
+             "Bash(npx skills list:*)", "PowerShell(git config --get:*)", "Bash(git config --list:*)",
+             "Bash(rm -rf *)", "Bash(git status:*) && rm", "mcp__other__tool", "mcp__beeper__*",
+             "mcp__codegraph_evil__run", "Bash(git *--output*)", "Bash(fd -x *)", "Bash(git blame *--contents*)",
+             "Bash(agent-browser *--args*)", "PowerShell(*AGENT_BROWSER_ARGS*)"]
+    safe = ["Bash(mise ls:*)", "PowerShell(gh pr view:*)", "Bash(git branch --list:*)", "Bash(git status:*)",
+            "Bash(git status --porcelain:*)", "PowerShell(mise ls:*)", "Bash(codegraph explore:*)",
+            "Bash(eza:*)", "mcp__codegraph__*"]
+
+    def doc(allow=(), deny=()):
+        return json.dumps({"permissions": {"allow": list(allow), "deny": list(deny), "ask": list(deny)}}, indent=2)
+
+    for e in risky:
+        assert allow_violations(doc(allow=["Bash(ls:*)", e])), f"missed allow entry: {e}"
+        assert not allow_violations(doc(deny=[e])), f"deny entry refused: {e}"
+    for e in safe:
+        assert not allow_violations(doc(allow=[e])), f"false positive: {e}"
+    with open(os.path.join(SOURCE, ".chezmoitemplates", "claude-settings.json"), encoding="utf-8") as f:
+        real = f.read()
+    assert not allow_violations(real) and not allow_violations(real.replace("\n", "\r\n")), "real template refused"
+
+    # round 3: layouts a line scan misjudged, and template directives
+    r, s = '"Bash(rm -rf:*)"', '"Bash(git status:*)"'
+    layouts = [  # (text, blocked?)
+        (f'{{"permissions": {{"allow": [{r}, {s}], "deny": []}}}}', True),
+        (f'{{"permissions": {{"allow": [{s}, {r}], "deny": []}}}}', True),
+        (f'{{"permissions": {{"allow": [{s}], "deny": [{r}, {s}]}}}}', False),
+        (f'{{"permissions": {{\n "deny": [{r}], "allow": [\n {s}\n ]}}}}', False),
+        (f'{{"permissions": {{\n "deny": [], "allow": [{r}],\n "ask": []}}}}', True),
+        (f'{{"permissions": {{\n "allow": [{r},\n {s}], "deny": [\n {s}]}}}}', True),
+        (f'{{"permissions": {{\n "allow": [\n {s},\n {r}], "deny": [\n {s}\n ]}}}}', True),
+        (f'{{"permissions": {{\n "allow": [\n {s}\n ],\n "deny": [\n {s},\n {r}]}}}}', False),
+        (f'{{"permissions": {{"allow": [{s}{{{{ if .develop }}}}, "Bash(ls:*)"{{{{ end }}}}]}}}}', False),
+        (f'{{"permissions": {{"allow": [{s}{{{{- /* "Bash(rm:*)" */ -}}}}]}}}}', False),
+        (f'{{"env": {{"U": "x:{{{{ includeTemplate "agentmemory-port" . }}}}"}}, "permissions": {{"allow": [{s}]}}}}', False),
+        (f'{{"permissions": {{"allow": [{s}{{{{ if .x }}}}, {r}{{{{ end }}}}]}}}}', True),
+        (f'{{"permissions": {{"allow": [{s}, {{{{ .extra }}}}]}}}}', True),
+        (f'{{"permissions": {{"allow": ["Bash(git status{{{{ .x }}}}:*)"]}}}}', True),
+        (f'{{"permissions": {{"allow": [{s},]}}}}', True),
+        (f'{{"permissions": {{"allow": [{r}]}}, "permissions": {{"allow": [{s}]}}}}', True),
+        (f'{{"permissions": {{"allow": [{r}], "allow": [{s}]}}}}', True),
+        (f'{{"permissions": {{"allow": [{s}], "allow": [{r}]}}}}', True),
+        (f'{{"permissions": {{"deny": [{r}], "allow": [{s}], "deny": [{r}]}}}}', False),
+        (f'{{"permissions": {{"allow": [], "deny": [{r}], "allow": [{s}]}}}}', False),
+        (f'{{"permissions": {{"allow": [{{"x": 1}}]}}}}', True),
+        (f'{{"permissions": {{"allow": [1]}}}}', True),
+        (f'{{"permissions": {{"allow": "Bash"}}}}', True),
+        ('["Bash(rm:*)"]', True),
+        (f'{{"permissions": {{"allow": [{s}{{{{ if .x }}]}}}}', True),
+        # a `}}` inside a Go comment / string literal does not end the directive: the entry after it is in allow
+        ('{"permissions": {"allow": ["Bash(ls:*)", "Bash(wc:*){{/* }}", "Bash(ls:*)"], '
+         '"deny": ["a */}}", "Bash(rm:*)"]}}', True),
+        ('{"permissions": {"allow": ["Bash(ls:*)", "Bash(wc:*){{ if eq "a" `}}", "Bash(ls:*)"], '
+         '"deny": ["b` }}{{ end }}", "Bash(rm:*)"]}}', True),
+        ('{"permissions": {"allow": ["Bash(ls:*)"{{ if eq "}}" "x" }}, "Bash(rm:*)"{{ end }}]}}', True),
+        ('{"permissions": {"allow": ["Bash(ls:*)"{{/* "}}" */}}]}}', False),
+        # an in-string directive whose output holds `"` would inject entries the parser never sees
+        ('{"env": {"X": "{{ "\\", \\"Bash(rm -rf:*)" }}"}, "permissions": {"allow": ["Bash(ls:*)"]}}', True),
+        ('{"env": {"X": "{{ print `", "` }}"}, "permissions": {"allow": ["Bash(ls:*)"]}}', True),
+        ('{"env": {"X": "{{ with $h := "q" }}{{ .chezmoi.homeDir }}{{ end }}"}, "permissions": {"allow": []}}', True),
+        ('{"env": {"X": "{{ range .l }}{{ .chezmoi.homeDir }}{{ end }}"}, "permissions": {"allow": []}}', True),
+        ('{"env": {"X": "{{ if .a }}{{ .chezmoi.homeDir }}{{ else }}y{{ end }}"}, "permissions": {"allow": []}}', False),
+        ('{"env": {"X": 1{{ .chezmoi.homeDir }}}, "permissions": {"allow": []}}', True),
+    ]
+    for text, blocked in layouts:
+        assert bool(allow_violations(text)) == blocked, f"{'missed' if blocked else 'false positive'}: {text}"
+    assert apply_edits("a b a", {"old_string": "a", "new_string": "c"}) == "c b a"
+    assert apply_edits("a b a", {"old_string": "a", "new_string": "c", "replace_all": True}) == "c b c"
+    print(f"selftest ok ({len(bad) + len(risky)} blocked, {len(ok) + len(safe)} allowed, {len(layouts)} layouts)")
     return 0
 
 

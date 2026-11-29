@@ -35,10 +35,15 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   agent-browser policy overrides and its `--init-script/--extension/--args/--enable` flags + env
   twins). `git diff`/`git blame` are NOT allowed: they read files outside the repo. NEVER allow a whole git/gh, package managers, runtimes, downloaders, deletes,
   file readers, `rtk` (proxies anything), `agent-browser` or `agent-desktop` — hook-enforced as an
-  ALLOWLIST, judged per array: every entry inside `allow` must be `<tool>(<form>:*)` with `ls`/`wc`/
+  ALLOWLIST: the hook builds the template's new content, drops its `{{ }}` directives (keeping both
+  if/else branches), parses it as JSON and checks every string in every `permissions.allow` (line
+  layout doesn't matter). Each must be `<tool>(<form>:*)` with `ls`/`wc`/
   `printf`/`eza` whole or git/gh/mise/codegraph + a read-only subcommand (optional flags after it),
   or `mcp__codegraph__*`, so a new shell, `env`, `xargs`, `claude`, `chezmoi`, `ssh`, `Set-Content`,
-  `npx …` or a pattern like `Bash(git push *)` is refused. Entries in `deny` are never refused.
+  `npx …` or a pattern like `Bash(git push *)` is refused. Entries in `deny`/`ask` are never refused.
+  Fail closed: content that doesn't parse, an allow entry with a directive in it, `range`/`with`, or
+  any text-emitting directive other than `.chezmoi.homeDir` / `includeTemplate "agentmemory-port" .`
+  inside a JSON string blocks the edit (other output could hold a `"` and inject entries).
   `git config` is NOT allowed (`--file`/`--blob` read any file) and `gh auth status` is, with
   `--show-token` / `-t` denied (they print the token).
   Write/exec rules a project needs go in ITS `.claude/settings.json` (or `settings.local.json`).

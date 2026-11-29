@@ -174,8 +174,9 @@ Render one template: `chezmoi execute-template < <source-file>`.
 `.claude/hooks/never_rules.py` (PreToolUse, from the checked-in `.claude/settings.json`) blocks an
 Edit/Write that adds a non-comment line breaking a NEVER rule above (mise env vars, baked pwsh
 path, `conhost --headless`, `agentmemory connect`, winget/brew/npm Claude Code install, NanaZip,
-fzf-tab `menu select`, 8-digit hex alpha in yasb CSS, Claude `permissions.allow` entries outside the read-only allowlist),
-and edits to managed `$HOME` targets.
+fzf-tab `menu select`, 8-digit hex alpha in yasb CSS), Claude `permissions.allow` entries outside
+the read-only allowlist (the settings template's whole new content is parsed, not its added lines;
+see `dot_claude/AGENTS.md` -> Settings), and edits to managed `$HOME` targets.
 `*.md` and comments are exempt. A new rule = `RULES` entry + `selftest` case. `--selftest` and
 `--scan` run in CI `lint`; `--scan` also catches `sed -i` edits the hook can't see.
 
