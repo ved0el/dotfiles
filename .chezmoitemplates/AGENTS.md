@@ -27,7 +27,10 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   is kept with a warning — never moved (scoop's shims/junctions hold absolute paths). A root OUTSIDE the user
   profile (another drive inherits "Authenticated Users: Modify") gets `Protect-Root` (part 1, via `Invoke-Step`):
   `icacls /inheritance:r`, full control for SYSTEM, Administrators and the user, `(OI)(CI)RX` for
-  `*S-1-5-32-545` and `*S-1-5-11`, skipped once the ACL is protected. Part 2 is a
+  `*S-1-5-32-545` and `*S-1-5-11`, skipped once the ACL is protected. **NEVER add `/T`**, nor run
+  it by hand with `/T`: `(OI)(CI)` grants don't apply to files, so every file is left with an empty
+  DACL and nothing under the root runs (git, mise, python). Without `/T` Windows propagates the
+  root's ACL to every child itself. Repair: `icacls "<root>\*" /reset /T /C /Q`. Part 2 is a
   separate process: it reloads both from User env. `MISE_DATA_DIR` is NOT a NEVER var.
 - **scoop `no_junction`** — `sshd` profile only (its one-time `scoop reset *` fails while an app runs, so clients skip it); set before any install; a junction-era install is `scoop reset *` once:
   sshd runs with RedirectionGuard, which won't follow a non-admin junction, so a shim through
