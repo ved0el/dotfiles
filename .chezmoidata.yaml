@@ -5,8 +5,7 @@ tools: true     # CLI tools via mise
 develop: false  # language runtimes via mise
 scoopDir: ""    # Windows: SCOOP root (prompted; "" = bootstrap default ~/.local/share/scoop)
 miseDataDir: "" # Windows: MISE_DATA_DIR (prompted; "" = bootstrap default ~/.local/share/mise)
-sshd: false     # Linux/Windows SSH server: herdr + hc + claude remote-control at boot (Claude auto-resumes); Windows: scoop no_junction
-claudeRcDir: "" # sshd: folder new sessions from claude.ai / the app start in (prompted; "" = home)
+sshd: false     # Linux/Windows SSH server: herdr-core (hc) at boot; Windows: scoop no_junction
 wm: false       # tiling WM: macOS yabai+skhd / Windows komorebi+whkd+yasb (off on Linux)
 komorebi: true  # Windows wm: komorebi + whkd start at login (prompted; false = yasb bar only)
 apps: false     # essential GUI apps from appList (each OS's own package manager)

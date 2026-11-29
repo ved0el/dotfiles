@@ -15,7 +15,7 @@ commit (`git log -S`).
   that. The bootstrap unregisters the old `komorebi` task so the two can't race.
   - **NEVER wrap a logon launcher in `conhost.exe --headless`** — it fails at LOGON with
     `0x80070003` while working on demand. Applies to EVERY logon task (agentmemory, the sshd
-    profile's herdr-server / hc-server / claude-rc / autologon-lock): they use `pwsh -WindowStyle Hidden`
+    profile's hc-server / autologon-lock): they use `pwsh -WindowStyle Hidden`
     (a brief console flash at logon). agentmemory goes one step further: `pythonw` spawns its pwsh with
     `CREATE_NO_WINDOW`, so no flash at all. No VBScript/mshta launcher.
 - **Restart = `komorebic stop --whkd; Wait-Process …; komorebic-no-console start --whkd` in its OWN

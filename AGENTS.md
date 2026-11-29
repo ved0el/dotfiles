@@ -52,16 +52,16 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `dot_config/powershell/profile.ps1`, `dot_config/starship.toml` | Windows shell |
 | `dot_config/mise/conf.d/*.toml` | tools/runtimes, all OSes |
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
-| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), statuslines, `nvd-rules-review` skill + reminder hook |
+| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `tools`; Linux also `apps`), statuslines, `nvd-rules-review` skill + reminder hook |
 | `dot_local/bin/` | helper scripts (Unix) |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
 
 ## Profiles & OS
 - Profile keys `tools`, `develop`, `wm` (macOS + Windows; Windows sub-key `komorebi`, default true,
   false = komorebi/whkd don't autostart, yasb only), `apps` — plus the
-  `sshd` (bool, Linux + Windows, opt-in per SSH server, never default: herdr + hc (herdr-core, herdr-app's daemon) + claude-rc at boot so Claude
-  auto-resumes after a reboot — other boxes resume by hand; Windows also scoop `no_junction`; resumed sessions
-  get Remote Control only when turned on by hand (`remoteControlAtStartup` is false on every box), new ones from the app open in the string `claudeRcDir`, default home), the Windows strings `scoopDir`/`miseDataDir` and, with `wm` on Windows, `serverMonitorSites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
+  `sshd` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; hc (herdr-core, herdr-app's daemon) starts at boot;
+  Windows also scoop `no_junction`. Nothing else comes back after a reboot: the user runs `clc` / `clr`, and
+  Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoopDir`/`miseDataDir` and, with `wm` on Windows, `serverMonitorSites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
   `chezmoi init` (`.chezmoi.toml.tmpl` → `~/.config/chezmoi/chezmoi.toml`, which overrides
   `.chezmoidata.yaml`). `apply` never re-prompts: re-run `init` or edit that file.
 - `.chezmoidata.yaml` must define every key — templates error on a missing one.
@@ -111,7 +111,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
   rule in `dot_claude/CLAUDE.md`.
 - **agent-browser** = the agents' browser tool (mise `aqua:`): read `dot_agent-browser/AGENTS.md`.
 - **agent-desktop** = the agents' desktop-app tool (mise `github:`; aqua registry lacks it). No
-  policy file: NEVER auto-allow it (hook-enforced); its app rules are in `dot_claude/CLAUDE.md`.
+  policy file: NEVER auto-allow it (hook-enforced); its app rules are in `dot_claude/rules/desktop.md`.
 - **delta** — wired by an idempotent `include.path` in the UNMANAGED `~/.gitconfig`; never
   manage `~/.gitconfig` (identity/signing stay machine-local).
 - **Global git hooks** — global `core.hooksPath` → `~/.config/git/hooks` (`tools`, set only if
@@ -133,13 +133,17 @@ Render one template: `chezmoi execute-template < <source-file>`.
   `fail()` + `exit 1`. Steps stay idempotent so the retry only redoes what's missing.
 - **Before editing a `.ps1` bootstrap or any Windows setup step, read `.chezmoitemplates/AGENTS.md`**
   (preflight, `SCOOP`/`MISE_DATA_DIR`, `no_junction`, pwsh MSI, fonts, WinPS 5.1 quirks).
-- **herdr** is the multiplexer (mise `tools`; Linux + Windows): it resumes Claude panes itself, so no
-  restore scripts. psmux was retired (the `.ps1` bootstrap unregisters `psmux-restore` + uninstalls it once).
-  **herdr-core (`hc`)** = herdr-app's daemon (not herdr server's; sessions not shared): its official installer
+- **The herdr TUI is retired** (not in mise; a box that wants it runs `mise use -g herdr`, machine-local), and
+  so is the `claude remote-control` boot server: part 2 unregisters the `herdr-server` / `claude-rc` tasks, disables
+  + deletes the `herdr.service` / `claude-rc.service` units and runs the old binary's `integration uninstall claude`
+  once, guarded on existence and never stopping a running process (it ends at the next reboot; the
+  bootstrap never installs anything for it). psmux was retired earlier (the `.ps1` bootstrap unregisters
+  `psmux-restore` + uninstalls it once).
+  **herdr-core (`hc`)** = herdr-app's daemon: its official installer
   on every `tools` box, before herdr-app (whose installer then skips its own core); self-updates (`hc update`).
   NEVER mise: a client reaches a Windows box's hc by the FIXED path `%LOCALAPPDATA%\Programs\herdr-core`
   (not PATH), and an elevated sshd session won't follow a junction there (RedirectionGuard). Unix: `~/.local/bin` (a client checks it when PATH has no herdr-core).
-  herdr-app (desktop GUI, Windows + Linux clients: the `apps` profile runs its official installer; servers keep the CLI; macOS = Rex): `dot_config/herdr-app/` = herdr CLI's theme set in `themes/`
+  herdr-app (desktop GUI, Windows + Linux clients: the `apps` profile runs its official installer; servers keep herdr-core only; macOS = Rex): `dot_config/herdr-app/` = herdr's theme set in `themes/`
   + `modify_settings.json` fills DEFAULTS only (never overwrites a box's own pick). Never manage
   `layouts/.state/`, `view.json`, `window.json`, `shared.json`: runtime state.
 - `XDG_CONFIG_HOME=~/.config` is persisted on Windows and exported on Unix (`10-env.zsh`).

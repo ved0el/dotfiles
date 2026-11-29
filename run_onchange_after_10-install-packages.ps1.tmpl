@@ -325,7 +325,7 @@ if ($braveTodo) {
 }
 {{ end -}}
 
-# --- psmux retired: herdr is the multiplexer (tools list; resumes Claude panes itself) ---
+# --- psmux retired (it was the multiplexer; herdr-core + herdr-app replaced it) ---
 # One-time cleanup on boxes that had it. ~/.psmux (old resurrect saves) stays: it's data.
 if (Get-ScheduledTask -TaskName 'psmux-restore' -ErrorAction SilentlyContinue) {
   Invoke-Step 'retire psmux-restore task' { Unregister-ScheduledTask -TaskName 'psmux-restore' -Confirm:$false -ErrorAction Stop }

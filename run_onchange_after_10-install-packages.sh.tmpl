@@ -160,7 +160,7 @@ mise --cd "$HOME" install --yes
 [ -e "$HOME/.local/bin/hc" ] || ln -s herdr-core "$HOME/.local/bin/hc"
 {{ end -}}
 {{ if and .apps (eq .chezmoi.os "linux") -}}
-# herdr-app = the terminal on a Linux client (`apps`; a server keeps just the herdr CLI; macOS
+# herdr-app = the terminal on a Linux client (`apps`; a server keeps just herdr-core; macOS
 # has Rex). Official installer, per-user; self-updates, so guard on it. AFTER herdr-core: it
 # installs a core only when there's none. Needs a desktop session and a Vulkan driver. A warning, not a stop.
 [ -e "${XDG_DATA_HOME:-$HOME/.local/share}/herdr-app/herdr-app" ] || \

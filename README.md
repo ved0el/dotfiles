@@ -69,7 +69,7 @@ existing scoop/mise elsewhere is kept, not moved.
 | **develop** | off | language runtimes via mise (`conf.d/develop.toml`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
 | **apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
 | **wm** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
-| **sshd** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes: keep Claude reachable across reboots (any other box with herdr: just run `herdr` after a reboot — it restores the layout and resumes every Claude pane): `herdr server` (holds the panes; after a restart resumes each Claude conversation; Remote Control is turned on by hand per session) + `hc server start` (herdr-core: what herdr-app and `hc ls`/`hc attach` connect to; a separate daemon, its terminals are not herdr's panes; hc comes from its official installer on every `tools` box) + `claude remote-control` (start new sessions from claude.ai / the app, no SSH), all at boot — Linux: systemd user units + linger · Windows: logon tasks (needs autologon; the console is locked right after it). One-time: `claude auth login` and an interactive `claude remote-control` run |
+| **sshd** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes: `hc server start` at boot (herdr-core: what herdr-app and `hc ls`/`hc attach` connect to; hc comes from its official installer on every `tools` box) — Linux: systemd user unit + linger · Windows: logon task (needs autologon; the console is locked right after it). After a reboot nothing else comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). A box that still wants the herdr TUI keeps it with `mise use -g herdr` (machine-local) |
 
 Answers are stored in `~/.config/chezmoi/chezmoi.toml`. To change them:
 `chezmoi init --prompt`, then `chezmoi apply`.
@@ -107,8 +107,10 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   (`~/.agent-browser/policy.json`); moving a login is yours: set `AGENT_BROWSER_ENCRYPTION_KEY`
   (per machine, kept in your password manager) and run `agent-browser --action-policy <a looser policy file> state save` by hand (Claude is denied that flag).
 - **Desktop apps:** agents use `agent-desktop` (mise) through the OS accessibility tree. It has no
-  policy of its own, so every call goes through Claude's permission prompt and `~/.claude/CLAUDE.md`
-  keeps it off terminals, browsers, password managers, mail/chat and system settings.
+  policy of its own, so every call goes through Claude's permission prompt and
+  `~/.claude/rules/desktop.md` keeps it off terminals, browsers, password managers, mail/chat and
+  system settings. That file also holds the `agent-browser` rules; it is applied with the `tools`
+  profile, except on a Linux box without `apps` (headless).
 - **Claude permissions:** only read-only commands are auto-allowed (git/gh/mise read subcommands,
   `ls`, `wc`, `eza`, codegraph; a hook refuses any other entry); everything else goes through auto mode's check. Secrets,
   other apps' data and browser data (`~/.ssh`, `.env*`, cloud/package-manager credentials, gh/Claude/Codex tokens, mail and chat
@@ -117,13 +119,14 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   The rules review (`nvd-rules-review`) refreshes the catalogs and proposes each update; you approve it.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: English by default,
   common doc standards, `AGENTS.md` as each project's instruction file, and no project's details in
-  another project. ECC learns instincts from your sessions (on Windows an hourly `ecc-learn` task
+  another project. A note about one machine goes in an unmanaged file in that machine's
+  `~/.claude/rules/`, never into a synced file. ECC learns instincts from your sessions (on Windows an hourly `ecc-learn` task
   runs its analysis). Every 30 days per machine, or once 5 new instincts exist, a new session offers a review
   (`nvd-rules-review`): a numbered proposal of rule changes, scope fixes and first-party plugins,
   applied only as you approve.
 - **Terminal:** macOS = **Rex** (terminal + multiplexer; installed from its appcast, self-updates;
   config `~/.config/rex/init.lua`). Windows + Linux = **herdr-app** (herdr's desktop app, clients only:
-  the `apps` profile runs its official installer; servers keep just the herdr CLI): `~/.config/herdr-app` gets herdr CLI's theme set (`themes/`,
+  the `apps` profile runs its official installer; servers keep just herdr-core): `~/.config/herdr-app` gets herdr's theme set (`themes/`,
   pick one in Settings) and DEFAULTS only (theme nord, JetBrainsMonoNL Nerd Font 16), filled into the
   app's `settings.json` when missing, so each box changes them in the app. Claude newline: Alt+Enter
   or Ctrl+J. fzf, bat, rg, starship, micro, vivid use ANSI colours only, so they follow any theme.
@@ -169,7 +172,7 @@ one per line, `#` for comments; the list lives inside `.git`, so it is never com
   starship…) work in an sshd session too (sshd won't follow scoop's `current` junctions).
 - Claude Code finds scoop's Git Bash through
   `CLAUDE_CODE_GIT_BASH_PATH`; WinPS 5.1 gets `RemoteSigned` for CurrentUser (its default blocks scripts).
-- Multiplexer = herdr (`herdr`); from another machine `herdr --remote <host>`.
+- Terminal sessions live in herdr-core (`hc`), which herdr-app attaches to.
 
 ## Layout
 
@@ -180,7 +183,7 @@ dot_config/mise/conf.d/                      # tools + runtimes (all OSes)
 dot_config/                                  # other tool configs, gated per profile + OS
 dot_local/bin/                               # helper scripts (Unix)
 install.ps1                                  # Windows one-line installer (repo-only)
-dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, statuslines, rules review
+dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, rules/desktop.md, statuslines, rules review
 .chezmoi.toml.tmpl, .chezmoiignore           # profile prompts, what applies where
 run_onchange_after_10-install-packages.*     # bootstrap 1: OS packages, mise, wm
 run_onchange_after_20-install-claude.*       # bootstrap 2: Claude Code, plugins, skills

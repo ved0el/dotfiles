@@ -195,60 +195,48 @@ if command -v claude >/dev/null 2>&1; then
 fi
 {{ end -}}
 
-{{ if .tools -}}
-# herdr's claude integration (every box with herdr): it reports each pane's session id, so a
-# plain `herdr` after a reboot restores the layout AND resumes every Claude pane. Without it they
-# come back as shells. The sshd profile below only adds starting herdr at boot.
-mise --cd "$HOME" exec -- herdr integration status 2>/dev/null | grep -q '^claude: current' || \
-  mise --cd "$HOME" exec -- herdr integration install claude || fail "[herdr] claude integration failed"
+# Retired: the herdr TUI (herdr.service, Claude hook) and the `claude remote-control` boot server
+# (claude-rc.service). Guarded on existence, never on a profile key, so a box that changed its
+# profile still loses them. Nothing is stopped (no --now, no kill): the apply may run inside a
+# session the server holds, and the running server ends at the next reboot. The hook goes through
+# herdr's own uninstall (it edits ~/.claude/settings.json and deletes the script); the binary left
+# PATH with the mise tool, so find it under mise's data dir. Never installs anything: no binary =
+# skip quietly.
+# ponytail: one-shot cleanup; delete this block once every box has applied it.
+{{ if eq .chezmoi.os "linux" -}}
+_dir="$HOME/.config/systemd/user"
+_reload=0
+for _u in herdr.service claude-rc.service; do
+  [ -e "$_dir/$_u" ] || continue
+  if systemctl --user show-environment >/dev/null 2>&1; then
+    systemctl --user disable "$_u" && rm -f "$_dir/$_u" || fail "[retire] $_u removal failed"
+    _reload=1
+  else
+    rm -f "$_dir/$_u" || fail "[retire] $_u removal failed"
+  fi
+done
+if [ "$_reload" = 1 ]; then systemctl --user daemon-reload || fail "[retire] daemon-reload failed"; fi
+unset _dir _reload _u
 {{ end -}}
+if [ -e "$HOME/.claude/hooks/herdr-agent-state.sh" ]; then
+  _herdr=""
+  for _b in "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"/installs/herdr/*/herdr; do
+    if [ -x "$_b" ]; then _herdr=$_b; fi
+  done
+  if [ -n "$_herdr" ]; then "$_herdr" integration uninstall claude || fail "[retire] herdr claude hook removal failed"; fi
+  unset _herdr _b
+fi
 
 {{ if and .sshd .tools (eq .chezmoi.os "linux") -}}
-# sshd profile (Linux, opt-in per machine): Claude stays reachable across SSH drops AND reboots.
-# - herdr.service: `herdr server` holds the panes; after a restart it resumes each Claude pane
-#   (`claude --resume <id>`), and a conversation that had Remote Control on re-attaches it.
-# - claude-rc.service: `claude remote-control` server mode, so a NEW session can start from
-#   claude.ai / the app. It exits after ~10 min offline, hence Restart=always.
-# Linger starts the user manager at boot, with no login. Both need a full `claude auth login`
-# and one interactive `claude remote-control` run first (enable + trust + spawn-mode prompts).
-_mise=$(command -v mise || true); _claude=$(command -v claude || true)
+# sshd profile (Linux, opt-in per machine): herdr-core (`hc`) starts at boot. Nothing else comes
+# back by itself after a reboot: the user opens a terminal and runs `clc` / `clr`.
+# Linger starts the user manager at boot, with no login.
 _dir="$HOME/.config/systemd/user"
-if [ -z "$_mise" ] || [ -z "$_claude" ]; then
-  fail "[sshd] mise or claude not found"
-elif ! systemctl --user show-environment >/dev/null 2>&1; then
-  echo "[sshd] no systemd user session; run \`herdr server\` and \`claude remote-control\` by hand" >&2
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+  echo "[sshd] no systemd user session; run \`herdr-core server start\` by hand" >&2
 else
-  _herdr=$(cat <<UNIT
-[Unit]
-Description=herdr server (persistent agent panes)
-
-[Service]
-WorkingDirectory=%h
-ExecStart=$_mise --cd %h exec -- herdr server
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=default.target
-UNIT
-)
-  _rc=$(cat <<UNIT
-[Unit]
-Description=claude remote-control server
-After=network-online.target
-
-[Service]
-WorkingDirectory={{ .claudeRcDir | default "%h" }}
-ExecStart=$_claude remote-control --spawn same-dir --no-create-session-in-dir
-Restart=always
-RestartSec=60
-
-[Install]
-WantedBy=default.target
-UNIT
-)
-  # hc.service: herdr-core, what herdr-app clients and `hc` attach to (separate from herdr server,
-  # sessions not shared; part 1's official install). `server start` detaches, hence oneshot.
+  # hc.service: herdr-core, what herdr-app clients and `hc` attach to (part 1's official install).
+  # `server start` detaches, hence oneshot.
   _hc=$(cat <<UNIT
 [Unit]
 Description=herdr-core (hc) server
@@ -263,23 +251,16 @@ ExecStart=%h/.local/bin/herdr-core server start
 WantedBy=default.target
 UNIT
 )
-  _changed=0
-  for _u in herdr claude-rc hc; do
-    case $_u in herdr) _want=$_herdr ;; claude-rc) _want=$_rc ;; hc) _want=$_hc ;; esac
-    if [ "$(cat "$_dir/$_u.service" 2>/dev/null)" != "$_want" ]; then
-      { mkdir -p "$_dir" && printf '%s\n' "$_want" > "$_dir/$_u.service"; } || fail "[sshd] writing $_u.service failed"
-      _changed=1
-    fi
-  done
-  if [ "$_changed" = 1 ]; then
-    systemctl --user daemon-reload && systemctl --user enable --now herdr.service claude-rc.service hc.service || \
-      fail "[sshd] enabling the units failed"
+  if [ "$(cat "$_dir/hc.service" 2>/dev/null)" != "$_hc" ]; then
+    { mkdir -p "$_dir" && printf '%s\n' "$_hc" > "$_dir/hc.service" && \
+      systemctl --user daemon-reload && systemctl --user enable --now hc.service; } || \
+      fail "[sshd] enabling hc.service failed"
   fi
   [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ] || \
     loginctl enable-linger "$USER" 2>/dev/null || sudo loginctl enable-linger "$USER" || \
     fail "[sshd] enable-linger failed (needed to start at boot without a login)"
 fi
-unset _mise _claude _dir _herdr _rc _hc _changed _u _want
+unset _dir _hc
 {{ end -}}
 
 [ "$failed" = 0 ] || { echo "[bootstrap] part 2 had failures; fix them, then re-run chezmoi apply" >&2; exit 1; }
