@@ -1,7 +1,7 @@
 # AGENTS.md — agent-browser (the agents' browser tool)
 
 Scoped to `dot_agent-browser/`, `dot_local/bin/executable_bp` and `bp` in `profile.ps1`. The agent
-rules (sessions, profiles, never Zen) are in `dot_claude/CLAUDE.md`; repo-wide rules: root `AGENTS.md`.
+rules (sessions, profiles, never Zen) are in `dot_claude/rules/desktop.md`; repo-wide rules: root `AGENTS.md`.
 
 - **Install = mise** (`aqua:vercel-labs/agent-browser`, `tools` profile). Never `agent-browser install`
   in the bootstrap: it drives Brave; its own Chrome for Testing is a by-hand fallback when Brave is absent.

@@ -8,8 +8,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`~/.claude/settings.json` is MERGED, not replaced.** `dot_claude/modify_settings.json` (a
   `chezmoi:modify-template`) merges the curated keys from `.chezmoitemplates/claude-settings.json`
   into the live file: objects merge one level deep with the curated entry winning,
-  `permissions.allow`, `permissions.deny` and each `hooks` event are unions (a tool-installed hook such as herdr's
-  SessionStart survives a curated one on the same event; a live-only deny survives too), scalars are replaced, live-only keys
+  `permissions.allow`, `permissions.deny` and each `hooks` event are unions (a hook a tool's own installer added
+  survives a curated one on the same event; a live-only deny survives too), scalars are replaced, live-only keys
   are kept.
   - Machine-local edits survive `cza`; a curated value Claude overwrote (e.g. a marketplace's
     `autoUpdate`) comes back.
@@ -74,9 +74,14 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `dot_config/git/AGENTS.md`), replies, pasted text, model split, tool choice, non-ASCII by bytes;
   kept current by `nvd-rules-review`, below) + the
   codegraph rule + the shell-tools rule (built-in Read/Grep/Glob first; rg/fd/… preferred if installed, never
-  auto-allowed) + the browser rule (agent-browser, per-client profiles, policy, never Zen) + the desktop rule
-  (agent-desktop has no policy, so the rule lists the apps it never drives). `RTK.md` stays rtk-written and machine-local.
+  auto-allowed). `RTK.md` stays rtk-written and machine-local.
   It stays the user-level file: Claude Code reads no user-level `AGENTS.md`.
+- **`~/.claude/rules/desktop.md` is managed** (`dot_claude/rules/desktop.md`; Claude Code loads every
+  `~/.claude/rules/*.md` by itself): the browser rule (agent-browser, per-client profiles, policy,
+  never Zen) + the desktop rule (agent-desktop has no policy, so it lists the apps it never drives).
+  It follows the tools: applied with `tools`, and on Linux only with `apps` (`.chezmoiignore`; a
+  headless server has no desktop). Any other file in `~/.claude/rules/` is machine-local and
+  unmanaged: the home of a lesson about one machine (`nvd-rules-review` writes it there).
 
 ## Claude Code install
 - Bootstrap part 2 installs it only when `claude` is missing, with the official native one-liners
