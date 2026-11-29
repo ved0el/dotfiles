@@ -94,7 +94,8 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - OS package managers only for what mise can't do, installed only if missing: brew/apt `git curl`
   (+`zsh` on Linux, `mole`/`yabai`/`skhd` on macOS; mole on Linux/Windows = its official
   installer into `~/.local/share/mole`, never mise — one repo tags all 3 OS builds); scoop `git mise openssl starship gsudo
-  JetBrainsMono-NF psfzf`; winget `Microsoft.PowerShell` + `Microsoft.VCRedist.2015+.{x64,x86}` (+arm64) — always run:
+  JetBrainsMono-NF psfzf`; winget `Microsoft.PowerShell` (its MSI, only if missing — `.chezmoitemplates/AGENTS.md`) +
+  `Microsoft.VCRedist.2015+.{x64,x86}` (+arm64) — always run:
   `winget install` upgrades an installed package, exit `0x8A15002B`/`0x8A150061` = already current. Guard on the
   COMMAND (a module: on `scoop list | Out-String` — `Select-String` on its objects never matches; a
   FONT: on its `.ttf` in the user/system Fonts dir — a registered font file is held open, so

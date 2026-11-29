@@ -160,7 +160,8 @@ one per line, `#` for comments; the list lives inside `.git`, so it is never com
   opted into Microsoft Update). A new release line (7.x → 7.y): winget often lists it as MSIX only
   (7.7.0 is) and then refuses ("install technology is different") — install that line's
   `PowerShell-7.y.z-win-x64.msi` from github.com/PowerShell/PowerShell/releases over the old one
-  (never uninstall first: a failed install leaves no pwsh at all).
+  (never uninstall first: a failed install leaves no pwsh at all). Some releases ship no MSI at all
+  (7.7.0: MSIX + zip only) — then stay on the LTS line (7.6), which Windows Update keeps patching.
   A Store/MSIX pwsh beside it shadows it and hides the MSI from `winget upgrade` — remove it from
   Windows PowerShell with every pwsh closed: `Get-AppxPackage Microsoft.PowerShell | Remove-AppxPackage`.
 - Visual C++ 2015-2022 runtimes (x64 + x86) from winget, upgraded to the newest on every
