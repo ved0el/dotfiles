@@ -56,8 +56,8 @@ jobs:
           sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Fresh install (chezmoi init --apply from this commit)
-        # --promptDefaults => tools=true, develop=false, wm=false.
-        # wm stays off so yabai/skhd (GUI/SIP, impossible in CI) are skipped.
+        # --promptDefaults => cli_tools=true, dev_runtimes=false, tiling=false.
+        # tiling stays off so yabai/skhd (GUI/SIP, impossible in CI) are skipped.
         run: chezmoi init --apply --source "$PWD" --promptDefaults --no-tty
       - name: Manual step (zsh as login shell + re-login)
         # Run 1 is stage 1 only (.chezmoitemplates/bootstrap-ready): it waits for $SHELL = zsh.
@@ -96,7 +96,7 @@ jobs:
           iex "&{$(irm 'https://get.chezmoi.io/ps1')} -b '$bin'"
           Add-Content -Path $env:GITHUB_PATH -Value $bin
       - name: Fresh install (chezmoi init --apply from this commit)
-        # --promptDefaults => tools=true, develop=false, wm=false.
+        # --promptDefaults => cli_tools=true, dev_runtimes=false, tiling=false.
         shell: pwsh
         run: chezmoi init --apply --source "$env:GITHUB_WORKSPACE" --promptDefaults --no-tty
       - name: Manual step (a new terminal)

@@ -1,46 +1,59 @@
-{{- $tools   := promptBoolOnce . "tools"   "Install productivity tools (ex: bat, fd, ripgrep, etc)" true -}}
-{{- $develop := promptBoolOnce . "develop" "Install development tools (ex: nodejs, golang, python, etc)" false -}}
-{{- $apps    := promptBoolOnce . "apps"    "Install essential GUI apps (ex: Tailscale, Brave)" false -}}
-{{- $wm   := false -}}
-{{- $komorebi := true -}}
-{{- $scoopDir    := "" -}}
-{{- $miseDataDir := "" -}}
-{{- $sshd := false -}}
+{{- /* ONE-SHOT carry-over of the pre-rename keys: an existing config that holds an old key and not
+       its new name keeps the old answer under the new name, and nothing is asked for it.
+       Delete this block once every box has run `chezmoi init` (the guard in .chezmoiignore
+       stops apply until then). */ -}}
+{{- $cfg := dict -}}
+{{- range $k, $v := . -}}
+{{-   $_ := set $cfg $k $v -}}
+{{- end -}}
+{{- range $old, $new := dict "tools" "cli_tools" "develop" "dev_runtimes" "apps" "gui_apps" "wm" "tiling" "komorebi" "tiling_autostart" "sshd" "ssh_server" "scoopDir" "scoop_dir" "miseDataDir" "mise_data_dir" "serverMonitorSites" "server_monitor_sites" -}}
+{{-   if and (hasKey $ $old) (not (hasKey $ $new)) -}}
+{{-     $_ := set $cfg $new (index $ $old) -}}
+{{-   end -}}
+{{- end -}}
+{{- $cli_tools    := promptBoolOnce $cfg "cli_tools"    "Install CLI tools via mise (ex: bat, fd, ripgrep, etc)" true -}}
+{{- $dev_runtimes := promptBoolOnce $cfg "dev_runtimes" "Install language runtimes via mise and Claude dev extras (ex: nodejs, golang, python, etc)" false -}}
+{{- $gui_apps     := promptBoolOnce $cfg "gui_apps"     "Install essential GUI apps (ex: Tailscale, Brave)" false -}}
+{{- $tiling := false -}}
+{{- $tiling_autostart := true -}}
+{{- $scoop_dir     := "" -}}
+{{- $mise_data_dir := "" -}}
+{{- $ssh_server := false -}}
 {{- if eq .chezmoi.os "windows" -}}
 {{- /* User-scope install roots (SCOOP / MISE_DATA_DIR). Enter keeps the default; an existing
        scoop/mise root elsewhere is kept by the bootstrap regardless (they can't be moved). */ -}}
-{{-   $scoopDir    = promptStringOnce . "scoopDir"    "Scoop install dir"    (printf "%s/.local/share/scoop" .chezmoi.homeDir) -}}
-{{-   $miseDataDir = promptStringOnce . "miseDataDir" "mise data dir (tools)" (printf "%s/.local/share/mise" .chezmoi.homeDir) -}}
+{{-   $scoop_dir     = promptStringOnce $cfg "scoop_dir"     "Scoop install dir"    (printf "%s/.local/share/scoop" .chezmoi.homeDir) -}}
+{{-   $mise_data_dir = promptStringOnce $cfg "mise_data_dir" "mise data dir (tools)" (printf "%s/.local/share/mise" .chezmoi.homeDir) -}}
 {{- end -}}
 {{- /* Opt-in per machine, default no: a server reached over SSH. herdr-core (hc) starts at boot,
        and on Windows scoop runs with no_junction so its shims work in an sshd session. */ -}}
 {{- if ne .chezmoi.os "darwin" -}}
-{{-   $sshd = promptBoolOnce . "sshd" "This machine is an SSH server (herdr-core starts at boot; Windows: scoop no_junction)" false -}}
+{{-   $ssh_server = promptBoolOnce $cfg "ssh_server" "This machine is an SSH server (herdr-core starts at boot; Windows: scoop no_junction)" false -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
-{{-   $wm = promptBoolOnce . "wm" "Install the macOS window manager (yabai + skhd) and its config" false -}}
+{{-   $tiling = promptBoolOnce $cfg "tiling" "Install the macOS tiling window manager (yabai + skhd) and its config" false -}}
 {{- else if eq .chezmoi.os "windows" -}}
-{{-   $wm = promptBoolOnce . "wm" "Install the Windows window manager (komorebi + whkd + yasb) and its config" false -}}
-{{-   if $wm -}}
-{{-     $komorebi = promptBoolOnce . "komorebi" "Start komorebi tiling + whkd at login (no = yasb bar only)" true -}}
+{{-   $tiling = promptBoolOnce $cfg "tiling" "Install the Windows tiling window manager (komorebi + whkd + yasb) and its config" false -}}
+{{-   if $tiling -}}
+{{-     $tiling_autostart = promptBoolOnce $cfg "tiling_autostart" "Start komorebi tiling + whkd at login (no = yasb bar only)" true -}}
 {{-   end -}}
 {{- end -}}
-{{- /* yasb's server monitor (wm, Windows): this machine's sites, REPLACING .chezmoidata's
+{{- /* yasb's server monitor (tiling, Windows): this machine's sites, REPLACING .chezmoidata's
        serverMonitor; empty = those defaults. */ -}}
-{{- $serverMonitorSites := "" -}}
-{{- if and $wm (eq .chezmoi.os "windows") -}}
-{{-   $serverMonitorSites = promptStringOnce . "serverMonitorSites" "Sites for the yasb server monitor, replacing the defaults (Name=host, comma-separated; empty = defaults)" "" -}}
+{{- $server_monitor_sites := "" -}}
+{{- if and $tiling (eq .chezmoi.os "windows") -}}
+{{-   $server_monitor_sites = promptStringOnce $cfg "server_monitor_sites" "Sites for the yasb server monitor, replacing the defaults (Name=host, comma-separated; empty = defaults)" "" -}}
 {{- end -}}
 [data]
-    tools   = {{ $tools }}
-    develop = {{ $develop }}
-    wm      = {{ $wm }}
-    komorebi = {{ $komorebi }}
-    apps    = {{ $apps }}
-    scoopDir    = {{ $scoopDir | toToml }}
-    miseDataDir = {{ $miseDataDir | toToml }}
-    sshd    = {{ $sshd }}
-    serverMonitorSites = {{ $serverMonitorSites | toToml }}
+    cli_tools            = {{ $cli_tools }}  # CLI tools via mise
+    dev_runtimes         = {{ $dev_runtimes }}  # language runtimes via mise, Claude dev extras
+    gui_apps             = {{ $gui_apps }}  # essential GUI apps
+    tiling               = {{ $tiling }}  # tiling window manager and its bar
+    tiling_autostart     = {{ $tiling_autostart }}  # Windows: tiling starts at login (false = bar only)
+    ssh_server           = {{ $ssh_server }}  # this box is reached over SSH
+    scoop_dir            = {{ $scoop_dir | toToml }}  # Windows: scoop root
+    mise_data_dir        = {{ $mise_data_dir | toToml }}  # Windows: where mise installs tools
+    server_monitor_sites = {{ $server_monitor_sites | toToml }}  # Windows + tiling: sites the bar monitors
 {{ if eq .chezmoi.os "windows" }}
 # Windows: run the .ps1 bootstrap via Windows PowerShell 5.1 — ALWAYS. 5.1 lives at a fixed
 # %SystemRoot%\System32\... path that never moves, so it works on a fresh box (no pwsh yet) and

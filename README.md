@@ -65,16 +65,16 @@ existing scoop/mise elsewhere is kept, not moved.
 | Profile | Default | Adds |
 |---|---|---|
 | base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins (incl. impeccable) |
-| **tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, vivid, …), delta and the global hooks for git |
-| **develop** | off | language runtimes via mise (`conf.d/develop.toml`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
-| **apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
-| **wm** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
-| **sshd** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes: `hc server start` at boot (herdr-core: what herdr-app and `hc ls`/`hc attach` connect to; hc comes from its official installer on every `tools` box) — Linux: systemd user unit + linger · Windows: logon task (needs autologon; the console is locked right after it). After a reboot nothing else comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). The part-2 bootstrap also retires what an earlier apply left of the herdr TUI and `claude remote-control` (their tasks or units, and herdr's Claude hook), on every box and every re-run, never stopping a running process. A box that wants the herdr TUI adds it to its own mise config (`mise use -g herdr`) and installs its Claude hook itself (`herdr integration install claude`); the cleanup leaves the hook alone while herdr is an active mise tool |
+| **cli_tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, vivid, …), delta and the global hooks for git |
+| **dev_runtimes** | off | language runtimes via mise (`conf.d/develop.toml`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
+| **gui_apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
+| **tiling** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
+| **ssh_server** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes: `hc server start` at boot (herdr-core: what herdr-app and `hc ls`/`hc attach` connect to; hc comes from its official installer on every `cli_tools` box) — Linux: systemd user unit + linger · Windows: logon task (needs autologon; the console is locked right after it). After a reboot nothing else comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). The part-2 bootstrap also retires what an earlier apply left of the herdr TUI and `claude remote-control` (their tasks or units, and herdr's Claude hook), on every box and every re-run, never stopping a running process. A box that wants the herdr TUI adds it to its own mise config (`mise use -g herdr`) and installs its Claude hook itself (`herdr integration install claude`); the cleanup leaves the hook alone while herdr is an active mise tool |
 
 Answers are stored in `~/.config/chezmoi/chezmoi.toml`. To change them:
 `chezmoi init --prompt`, then `chezmoi apply`.
 
-Per-machine list: the sites yasb's server monitor checks (`wm`, Windows). Defaults in
+Per-machine list: the sites yasb's server monitor checks (`tiling`, Windows). Defaults in
 `.chezmoidata.yaml` `serverMonitor`; `init` asks for this machine's own list as
 `Home NAS=nas.lan, GitHub=github.com`, which REPLACES the defaults (empty = defaults). Change later
 with `czi --prompt` (`chezmoi init`), then `cza` and `yasbc reload`.
@@ -109,8 +109,8 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
 - **Desktop apps:** agents use `agent-desktop` (mise) through the OS accessibility tree. It has no
   policy of its own, so every call goes through Claude's permission prompt and
   `~/.claude/rules/desktop.md` keeps it off terminals, browsers, password managers, mail/chat and
-  system settings. That file also holds the `agent-browser` rules; it is applied with the `tools`
-  profile, except on a Linux box without `apps` (headless).
+  system settings. That file also holds the `agent-browser` rules; it is applied with the `cli_tools`
+  profile, except on a Linux box without `gui_apps` (headless).
 - **Claude permissions:** only read-only commands are auto-allowed (git/gh/mise read subcommands,
   `ls`, `wc`, `eza`, codegraph; a hook refuses any other entry); everything else goes through auto mode's check. Secrets,
   other apps' data and browser data (`~/.ssh`, `.env*`, cloud/package-manager credentials, gh/Claude/Codex tokens, mail and chat
@@ -126,7 +126,7 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   applied only as you approve.
 - **Terminal:** macOS = **Rex** (terminal + multiplexer; installed from its appcast, self-updates;
   config `~/.config/rex/init.lua`). Windows + Linux = **herdr-app** (herdr's desktop app, clients only:
-  the `apps` profile runs its official installer; servers keep just herdr-core): `~/.config/herdr-app` gets herdr's theme set (`themes/`,
+  the `gui_apps` profile runs its official installer; servers keep just herdr-core): `~/.config/herdr-app` gets herdr's theme set (`themes/`,
   pick one in Settings) and DEFAULTS only (theme nord, JetBrainsMonoNL Nerd Font 16), filled into the
   app's `settings.json` when missing, so each box changes them in the app. Claude newline: Alt+Enter
   or Ctrl+J. fzf, bat, rg, starship, micro, vivid use ANSI colours only, so they follow any theme.
@@ -135,7 +135,7 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
 
 ## Customer and project names in git
 
-With `tools`, global git hooks (`~/.config/git/hooks`) keep a repo's sensitive names out of its
+With `cli_tools`, global git hooks (`~/.config/git/hooks`) keep a repo's sensitive names out of its
 commits. List them in `.git/info/sensitive-terms` (a worktree: `$(git rev-parse --git-common-dir)/info/`),
 one per line, `#` for comments; the list lives inside `.git`, so it is never committed.
 
@@ -153,7 +153,7 @@ one per line, `#` for comments; the list lives inside `.git`, so it is never com
   and WinPS 5.1 `$PROFILE`s and loads in ~210ms (cached inits in `~/.cache/pwsh/v2`). Native output is decoded as UTF-8 (a Japanese-locale console is CP932).
 - With fzf, PSFzf gives `Tab` completion, `Ctrl+t`, `Ctrl+r`, `Alt+c` (loaded on first use).
 - `XDG_CONFIG_HOME=~/.config`, so tools read the same config tree as on Unix.
-- `wm`: komorebi + whkd start at logon via komorebi's own autostart shortcut (no console flash); yasb via its own installer.
+- `tiling`: komorebi + whkd start at logon via komorebi's own autostart shortcut (no console flash); yasb via its own installer.
 - Typing `powershell` in pwsh opens pwsh; WinPS 5.1 stays (an OS component chezmoi's bootstrap runs on).
 - **pwsh 7 = one install, the MSI** at `C:\Program Files\PowerShell\7` (winget `--installer-type wix`,
   never the Store/MSIX one). Updates: patches (7.x.y) come through **Windows Update** (the MSI is
@@ -168,7 +168,7 @@ one per line, `#` for comments; the list lives inside `.git`, so it is never com
 - A scoop or mise root outside your user profile (another drive) gets a locked-down ACL: read and execute for
   Users, full control only for you, SYSTEM and Administrators (an inherited "Modify" would let any local account swap a tool you run).
 - `gsudo` (scoop) for elevation; ssh = Windows' built-in OpenSSH (git uses it via `core.sshCommand`).
-- SSH into the machine (`sshd` profile): scoop runs with `no_junction`, so its shims (git,
+- SSH into the machine (`ssh_server` profile): scoop runs with `no_junction`, so its shims (git,
   starship…) work in an sshd session too (sshd won't follow scoop's `current` junctions).
 - Claude Code finds scoop's Git Bash through
   `CLAUDE_CODE_GIT_BASH_PATH`; WinPS 5.1 gets `RemoteSigned` for CurrentUser (its default blocks scripts).

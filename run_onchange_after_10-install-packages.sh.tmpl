@@ -64,7 +64,7 @@ install_dmg() {
     | sed -n 's/.*<enclosure url="\([^"]*\.dmg\)".*/\1/p' | head -n 1)" --verify
 # The font family the terminal configs name.
 [ -f "$HOME/Library/Fonts/JetBrainsMonoNLNerdFont-Regular.ttf" ] || brew install --cask font-jetbrains-mono-nerd-font
-{{ if .wm }}
+{{ if .tiling }}
 # macOS window manager (yabai + skhd) from the upstream tap — install only what's missing
 # so a re-run (cza after any fingerprint change) doesn't reinstall/upgrade them each time.
 command -v yabai >/dev/null 2>&1 || brew install koekeishiya/formulae/yabai
@@ -72,8 +72,8 @@ command -v skhd  >/dev/null 2>&1 || brew install koekeishiya/formulae/skhd
 skhd --start-service || true
 echo "[wm] yabai installed — run 'yabai --start-service' (needs SIP setup; see the yabai wiki)"
 {{ end }}
-{{ if .apps -}}
-# Essential GUI apps (the `apps` profile; list = .chezmoidata.yaml appList.darwin).
+{{ if .gui_apps -}}
+# Essential GUI apps (the `gui_apps` profile; list = .chezmoidata.yaml appList.darwin).
 for _c in {{ .appList.darwin | join " " }}; do
   brew list --cask "$_c" >/dev/null 2>&1 || brew install --cask "$_c"
 done
@@ -96,9 +96,9 @@ command -v zsh  >/dev/null 2>&1 || _pkgs="$_pkgs zsh"
 {{ if $ready -}}
 # Colour emoji: Linux ships no colour emoji font (macOS/Windows do); fontconfig picks it up.
 dpkg -s fonts-noto-color-emoji >/dev/null 2>&1 || _pkgs="$_pkgs fonts-noto-color-emoji"
-{{ if .develop }}command -v make >/dev/null 2>&1 || _pkgs="$_pkgs make"{{ end }}
-# Desktop font tooling: the `apps` profile — a headless server skips it.
-{{ if .apps -}}
+{{ if .dev_runtimes }}command -v make >/dev/null 2>&1 || _pkgs="$_pkgs make"{{ end }}
+# Desktop font tooling: the `gui_apps` profile — a headless server skips it.
+{{ if .gui_apps -}}
 command -v xz       >/dev/null 2>&1 || _pkgs="$_pkgs xz-utils"   # Nerd Font tarball below
 command -v fc-cache  >/dev/null 2>&1 || _pkgs="$_pkgs fontconfig"
 {{ end -}}
@@ -108,7 +108,7 @@ if [ -n "$_pkgs" ]; then sudo apt-get update -y && sudo apt-get install -y $_pkg
 # mole (Linux build): its official installer -> ~/.local/share/mole, linking mo/mole into
 # ~/.local/bin (no sudo). After the batch above so curl exists; `mo update` updates it in place.
 [ -e "$HOME/.local/bin/mo" ] || run_url https://raw.githubusercontent.com/tw93/Mole/linux/install.sh bash
-{{ if .apps -}}
+{{ if .gui_apps -}}
 # The font family herdr-app names (no apt package): Nerd Fonts' release tarball, per-user.
 if [ ! -f "$HOME/.local/share/fonts/JetBrainsMono/JetBrainsMonoNLNerdFont-Regular.ttf" ]; then
   mkdir -p "$HOME/.local/share/fonts/JetBrainsMono"
@@ -117,8 +117,8 @@ if [ ! -f "$HOME/.local/share/fonts/JetBrainsMono/JetBrainsMonoNLNerdFont-Regula
   fc-cache -f "$HOME/.local/share/fonts" >/dev/null
 fi
 {{ end -}}
-{{ if .apps -}}
-# Essential GUI apps (the `apps` profile) from vendor repos, after the batch above so curl exists.
+{{ if .gui_apps -}}
+# Essential GUI apps (the `gui_apps` profile) from vendor repos, after the batch above so curl exists.
 # Tailscale: its official script (picks the right repo per distro). Brave Origin (free on Linux):
 # Brave's apt repo, package brave-origin.
 command -v tailscale >/dev/null 2>&1 || run_url https://tailscale.com/install.sh sh
@@ -137,7 +137,7 @@ command -v sheldon >/dev/null 2>&1 || \
   run_url https://rossmacarthur.github.io/install/crate.sh \
     bash -s -- --force --repo rossmacarthur/sheldon --to "$HOME/.local/bin"
 
-# --- mise (runtimes + CLI tools, cross-platform — drives the tools/develop profiles) ---
+# --- mise (runtimes + CLI tools, cross-platform — drives the cli_tools/dev_runtimes profiles) ---
 command -v mise >/dev/null 2>&1 || run_url https://mise.run sh
 # The mise.run install never updates itself (Windows' scoop one does), and an old mise fails newer
 # releases' attestation check (sigstore TSA cert rotation). brew/apt installs update with their PM.
@@ -151,7 +151,7 @@ if [ "$(command -v mise)" = "$HOME/.local/bin/mise" ]; then mise self-update --y
 [ -n "${GITHUB_TOKEN:-}" ] || { GITHUB_TOKEN=$(mise --cd "$HOME" exec -- gh auth token 2>/dev/null) && export GITHUB_TOKEN; } || unset GITHUB_TOKEN
 mise --cd "$HOME" install --yes
 
-{{ if .tools -}}
+{{ if .cli_tools -}}
 # herdr-core (`hc`): official installer, per-user, into ~/.local/bin (`hc` beside it); self-updates
 # (`hc update`), so guard on it. Not mise: one install path on every OS (Windows can't use mise,
 # see the .ps1). A client's ssh finds it there even off PATH.
@@ -159,17 +159,17 @@ mise --cd "$HOME" install --yes
 # It adds `hc` only when no `hc` resolves (a leftover mise shim would): ensure it.
 [ -e "$HOME/.local/bin/hc" ] || ln -s herdr-core "$HOME/.local/bin/hc"
 {{ end -}}
-{{ if and .apps (eq .chezmoi.os "linux") -}}
-# herdr-app = the terminal on a Linux client (`apps`; a server keeps just herdr-core; macOS
+{{ if and .gui_apps (eq .chezmoi.os "linux") -}}
+# herdr-app = the terminal on a Linux client (`gui_apps`; a server keeps just herdr-core; macOS
 # has Rex). Official installer, per-user; self-updates, so guard on it. AFTER herdr-core: it
 # installs a core only when there's none. Needs a desktop session and a Vulkan driver. A warning, not a stop.
 [ -e "${XDG_DATA_HOME:-$HOME/.local/share}/herdr-app/herdr-app" ] || \
   run_url https://releases.herdr.dev/app/install.sh sh || echo "[herdr-app] install failed - see above"
 {{ end -}}
 
-{{ if .tools -}}
+{{ if .cli_tools -}}
 # delta: point git at the tracked delta config via include.path (idempotent), leaving
-# ~/.gitconfig's identity/signing untouched. Only when the tools profile (delta) is on.
+# ~/.gitconfig's identity/signing untouched. Only when the cli_tools profile (delta) is on.
 if command -v git >/dev/null 2>&1; then
   _delta_inc="${XDG_CONFIG_HOME:-$HOME/.config}/git/delta.gitconfig"
   git config --global --get-all include.path 2>/dev/null | grep -qxF "$_delta_inc" \

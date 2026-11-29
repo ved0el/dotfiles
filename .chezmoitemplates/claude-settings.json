@@ -282,7 +282,7 @@
     "command": "{{ if eq .chezmoi.os "windows" }}pwsh -NoLogo -NoProfile -File \"{{ .chezmoi.homeDir }}/.claude/statusline.ps1\"{{ else }}bash $HOME/.claude/statusline.sh{{ end }}"
   },
   "enabledPlugins": {
-{{- if .develop }}
+{{- if .dev_runtimes }}
     "agentmemory@agentmemory": false,
     "typescript-lsp@claude-plugins-official": true,
 {{- end }}
@@ -317,7 +317,7 @@
       },
       "autoUpdate": false
     },
-{{- if .develop }}
+{{- if .dev_runtimes }}
     "agentmemory": {
       "source": {
         "source": "github",

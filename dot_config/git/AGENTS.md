@@ -1,11 +1,11 @@
 # AGENTS.md — git config + global hooks (dot_config/git/)
 
-Scoped to `dot_config/git/` (applied with the `tools` profile). Repo-wide rules: root `AGENTS.md`;
+Scoped to `dot_config/git/` (applied with the `cli_tools` profile). Repo-wide rules: root `AGENTS.md`;
 the "why" is in the commits (`git log -S`).
 
 ## Global hooks (`hooks/` → `~/.config/git/hooks`)
 - **Wired by global `core.hooksPath` = the literal `~/.config/git/hooks`** (git expands `~`), set by
-  bootstrap part 1 only if unset, inside its `tools` gate: without `tools` the dir is
+  bootstrap part 1 only if unset, inside its `cli_tools` gate: without `cli_tools` the dir is
   chezmoi-ignored, and a hooksPath to nothing turns off every repo's hooks. Another value set by
   hand wins; the bootstrap prints that the hooks stay off. NEVER create `dot_config/git/config`:
   on a box without `~/.gitconfig`, `git config --global` would write identity into that managed file.

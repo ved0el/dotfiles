@@ -1,11 +1,11 @@
 # AGENTS.md — Windows tiling WM (komorebi + whkd)
 
-Scoped to `dot_config/{komorebi,whkd}` (`wm` profile). yasb: `dot_config/yasb/AGENTS.md`; the
+Scoped to `dot_config/{komorebi,whkd}` (`tiling` profile). yasb: `dot_config/yasb/AGENTS.md`; the
 whkd↔skhd keymap pairing rule is in the root `AGENTS.md`. The "why" behind each rule is in its
 commit (`git log -S`).
 
 ## Install & autostart
-- scoop (extras bucket) installs `komorebi whkd yasb`; configs apply only on Windows + `wm`.
+- scoop (extras bucket) installs `komorebi whkd yasb`; configs apply only on Windows + `tiling`.
 - `KOMOREBI_CONFIG_HOME` / `WHKD_CONFIG_HOME` / `YASB_CONFIG_HOME` → `~/.config/<tool>`, persisted
   at User scope (the apps start outside any shell profile).
 - **komorebi autostart = `komorebic enable-autostart --whkd -c <komorebi.json>`** — a shell:startup
@@ -14,7 +14,7 @@ commit (`git log -S`).
   does `Start-Process komorebi.exe`); the July 2026 logon task + `autostart.ps1` launcher (both removed) predate
   that. The bootstrap unregisters the old `komorebi` task so the two can't race.
   - **NEVER wrap a logon launcher in `conhost.exe --headless`** — it fails at LOGON with
-    `0x80070003` while working on demand. Applies to EVERY logon task (agentmemory, the sshd
+    `0x80070003` while working on demand. Applies to EVERY logon task (agentmemory, the ssh_server
     profile's hc-server / autologon-lock): they use `pwsh -WindowStyle Hidden`
     (a brief console flash at logon). agentmemory goes one step further: `pythonw` spawns its pwsh with
     `CREATE_NO_WINDOW`, so no flash at all. No VBScript/mshta launcher.

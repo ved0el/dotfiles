@@ -32,7 +32,7 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   DACL and nothing under the root runs (git, mise, python). Without `/T` Windows propagates the
   root's ACL to every child itself. Repair: `icacls "<root>\*" /reset /T /C /Q`. Part 2 is a
   separate process: it reloads both from User env. `MISE_DATA_DIR` is NOT a NEVER var.
-- **scoop `no_junction`** — `sshd` profile only (its one-time `scoop reset *` fails while an app runs, so clients skip it); set before any install; a junction-era install is `scoop reset *` once:
+- **scoop `no_junction`** — `ssh_server` profile only (its one-time `scoop reset *` fails while an app runs, so clients skip it); set before any install; a junction-era install is `scoop reset *` once:
   sshd runs with RedirectionGuard, which won't follow a non-admin junction, so a shim through
   `apps\<app>\current` fails over SSH (Scoop#6594). So paths are versioned: never hardcode
   `apps\<app>\current` (use `scoop prefix <app>`). An app's `persist` junctions aren't covered.

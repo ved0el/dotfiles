@@ -19,7 +19,7 @@ Tool-specific rules live in the nested `AGENTS.md` beside the files.
 | `cz`, `cze`, `czcd` | `chezmoi`, `edit`, `cd` | passthrough / `$EDITOR` / cd into repo |
 
 Aliases: `dot_config/zsh/conf.d/70-aliases.zsh`, `dot_config/powershell/profile.ps1`.
-Check before apply: `chezmoi execute-template '{{ .tools }}|{{ .develop }}|{{ .wm }}|{{ .sshd }}'`,
+Check before apply: `chezmoi execute-template '{{ .cli_tools }}|{{ .dev_runtimes }}|{{ .tiling }}|{{ .ssh_server }}'`,
 `chezmoi cat-config`, `chezmoi apply -n -v` (script text shows in the diff — grep
 `^diff --git a/.config/` for real file changes), `chezmoi managed` / `chezmoi ignored`.
 Render one template: `chezmoi execute-template < <source-file>`.
@@ -31,7 +31,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - **Bootstrap = two `run_onchange_after_` scripts per OS family** (`.sh.tmpl` for brew/apt,
   `.ps1.tmpl` for scoop), run in name order after files apply, each re-running only when ITS
   rendered content changes:
-  - `10-install-packages` — OS packages, mise, zsh plugins, git wiring, wm, pwsh profile.
+  - `10-install-packages` — OS packages, mise, zsh plugins, git wiring, tiling, pwsh profile.
   - `20-install-claude` — Claude Code, marketplaces/plugins/skills, rtk hook, codegraph MCP.
   - Separate processes: part 2 re-adds `~/.local/bin` (+ scoop shims, `XDG_CONFIG_HOME` on
     Windows) to its own env.
@@ -47,23 +47,26 @@ Render one template: `chezmoi execute-template < <source-file>`.
 
 | path | holds |
 |---|---|
-| `dot_config/{bat,fd,ripgrep,micro,git}` | CLI tool configs (`tools`) |
+| `dot_config/{bat,fd,ripgrep,micro,git}` | CLI tool configs (`cli_tools`) |
 | `dot_zshrc`, `dot_p10k.zsh`, `dot_config/{zsh/conf.d,sheldon}` | Unix shell (numbered load order) |
 | `dot_config/powershell/profile.ps1`, `dot_config/starship.toml` | Windows shell |
 | `dot_config/mise/conf.d/*.toml` | tools/runtimes, all OSes |
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
-| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `tools`; Linux also `apps`), statuslines, `nvd-rules-review` skill + reminder hook |
+| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), statuslines, `nvd-rules-review` skill + reminder hook |
 | `dot_local/bin/` | helper scripts (Unix) |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
 
 ## Profiles & OS
-- Profile keys `tools`, `develop`, `wm` (macOS + Windows; Windows sub-key `komorebi`, default true,
-  false = komorebi/whkd don't autostart, yasb only), `apps` — plus the
-  `sshd` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; hc (herdr-core, herdr-app's daemon) starts at boot;
+- Profile keys `cli_tools`, `dev_runtimes`, `tiling` (macOS + Windows; Windows sub-key `tiling_autostart`, default true,
+  false = komorebi/whkd don't autostart, yasb only), `gui_apps` — plus the
+  `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; hc (herdr-core, herdr-app's daemon) starts at boot;
   Windows also scoop `no_junction`. Nothing else comes back after a reboot: the user runs `clc` / `clr`, and
-  Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoopDir`/`miseDataDir` and, with `wm` on Windows, `serverMonitorSites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
+  Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoop_dir`/`mise_data_dir` and, with `tiling` on Windows, `server_monitor_sites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
   `chezmoi init` (`.chezmoi.toml.tmpl` → `~/.config/chezmoi/chezmoi.toml`, which overrides
   `.chezmoidata.yaml`). `apply` never re-prompts: re-run `init` or edit that file.
+- Keys are named for what they install (`cli_tools`, `gui_apps`, ...). A config with the pre-rename keys makes `apply` stop
+  (guard on the first lines of `.chezmoiignore`) until `chezmoi init` runs once: its one-shot carry-over in
+  `.chezmoi.toml.tmpl` moves the old answers to the new names; delete both once every box has run init.
 - `.chezmoidata.yaml` must define every key — templates error on a missing one.
 - `.chezmoiignore` gates files; the bootstraps gate installs by the same keys.
 - OS is auto-detected (`.chezmoi.os` = windows/darwin/linux) — branch on it, never prompt.
@@ -81,7 +84,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
   Never the same package in two managers. GUI apps install at the vendor's default path and
   scope — no `--location`/`--scope` (self-updaters write back to the default); only pin an
   installer (pwsh's MSI) when a config or task hardcodes the exe path.
-- **`apps` profile** = the essential GUI apps in `.chezmoidata.yaml` `appList.<os>` (winget ids /
+- **`gui_apps` profile** = the essential GUI apps in `.chezmoidata.yaml` `appList.<os>` (winget ids /
   brew casks; Linux: Tailscale + Brave Origin from vendor repos, hardcoded in the .sh bootstrap).
   Essentials only — anything else is installed by hand. winget runs
   with `--no-upgrade` (installed = `0x8A150061`, success); casks are guarded on `brew list --cask`.
@@ -114,7 +117,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
   policy file: NEVER auto-allow it (hook-enforced); its app rules are in `dot_claude/rules/desktop.md`.
 - **delta** — wired by an idempotent `include.path` in the UNMANAGED `~/.gitconfig`; never
   manage `~/.gitconfig` (identity/signing stay machine-local).
-- **Global git hooks** — global `core.hooksPath` → `~/.config/git/hooks` (`tools`, set only if
+- **Global git hooks** — global `core.hooksPath` → `~/.config/git/hooks` (`cli_tools`, set only if
   unset): block a commit containing a repo's sensitive terms (`.git/info/sensitive-terms`) and
   pass every other hook through to the repo's own. Read `dot_config/git/AGENTS.md`.
 - **Colours follow the terminal theme** — CLI configs use ANSI names only (fzf, bat/delta
@@ -141,10 +144,10 @@ Render one template: `chezmoi execute-template < <source-file>`.
   bootstrap never installs anything for it). psmux was retired earlier (the `.ps1` bootstrap unregisters
   `psmux-restore` + uninstalls it once).
   **herdr-core (`hc`)** = herdr-app's daemon: its official installer
-  on every `tools` box, before herdr-app (whose installer then skips its own core); self-updates (`hc update`).
+  on every `cli_tools` box, before herdr-app (whose installer then skips its own core); self-updates (`hc update`).
   NEVER mise: a client reaches a Windows box's hc by the FIXED path `%LOCALAPPDATA%\Programs\herdr-core`
   (not PATH), and an elevated sshd session won't follow a junction there (RedirectionGuard). Unix: `~/.local/bin` (a client checks it when PATH has no herdr-core).
-  herdr-app (desktop GUI, Windows + Linux clients: the `apps` profile runs its official installer; servers keep herdr-core only; macOS = Rex): `dot_config/herdr-app/` = herdr's theme set in `themes/`
+  herdr-app (desktop GUI, Windows + Linux clients: the `gui_apps` profile runs its official installer; servers keep herdr-core only; macOS = Rex): `dot_config/herdr-app/` = herdr's theme set in `themes/`
   + `modify_settings.json` fills DEFAULTS only (never overwrites a box's own pick). Never manage
   `layouts/.state/`, `view.json`, `window.json`, `shared.json`: runtime state.
 - `XDG_CONFIG_HOME=~/.config` is persisted on Windows and exported on Unix (`10-env.zsh`).
@@ -185,7 +188,7 @@ see `dot_claude/AGENTS.md` -> Settings), and edits to managed `$HOME` targets. A
 source (what feeds `~/.claude/settings.json`: every `.chezmoi*` file or directory (templates, data,
 `.chezmoiroot`/`ignore`/`remove`/`external*`, `.chezmoiscripts/**`, configs), `dot_claude/{modify_,}settings.json`,
 every file under `.claude/hooks/`, `.claude/settings*.json`; `run_*` scripts are NOT in the set: they change often) also answers `ask`: the user approves it. The hook never
-renders and runs no chezmoi; `--scan` renders (every os x develop x sshd).
+renders and runs no chezmoi; `--scan` renders (every os x dev_runtimes x ssh_server).
 `*.md` and comments are exempt. A new rule = `RULES` entry + `selftest` case. `--selftest` and
 `--scan` run in CI `lint`; `--scan` also catches `sed -i` edits the hook can't see.
 

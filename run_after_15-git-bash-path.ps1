@@ -1,5 +1,5 @@
 # Keeps CLAUDE_CODE_GIT_BASH_PATH on scoop's CURRENT git. run_after_ (every `chezmoi apply`), not
-# part of run_onchange_10: under no_junction (sshd profile) the path is versioned, so each
+# part of run_onchange_10: under no_junction (ssh_server profile) the path is versioned, so each
 # `scoop update git` deletes the old dir and Claude Code falls back to WSL's bash.exe.
 # Claude Code runs its shell tool in Git Bash, found from git.exe's location - scoop's git.exe is
 # a shim in <scoop>\shims, so that lookup misses bash. Point it there when unset, or when it

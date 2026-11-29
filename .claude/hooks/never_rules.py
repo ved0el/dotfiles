@@ -7,7 +7,7 @@ settings template is the exception: its whole new content is parsed and `permiss
 An edit of any settings source (SETTINGS_SOURCE) additionally answers `ask`: the user approves it. The hook
 never renders proposed content (chezmoi functions can run commands).
   --scan      check every tracked file as if it were newly written, and render the settings for every
-              os x develop x sshd and judge the rendered allow list (CI: the repo must be clean; needs chezmoi)
+              os x dev_runtimes x ssh_server and judge the rendered allow list (CI: the repo must be clean; needs chezmoi)
   --selftest  run the built-in cases
 Keep each rule's text in sync with the AGENTS.md section it points to.
 """
@@ -304,7 +304,7 @@ COMBOS = [(o, d, s) for o in ("windows", "linux", "darwin") for d in (False, Tru
 
 
 def render_violations():
-    """Render ~/.claude/settings.json from the sources for every os x develop x sshd (empty config, temp
+    """Render ~/.claude/settings.json from the sources for every os x dev_runtimes x ssh_server (empty config, temp
     state and destination: chezmoi writes only there; it reads the source, and templates run as committed) and judge each rendered
     permissions.allow. Scan only: rendering runs the templates, so never feed it unapproved content."""
     tmp, procs, found = tempfile.mkdtemp(prefix="never-rules-"), [], []
@@ -316,10 +316,10 @@ def render_violations():
             os.makedirs(os.path.dirname(live))
             with open(live, "w", encoding="utf-8") as f:
                 json.dump(LIVE, f)
-            procs.append((f"os={o} develop={str(d).lower()} sshd={str(s).lower()}", subprocess.Popen(
+            procs.append((f"os={o} dev_runtimes={str(d).lower()} ssh_server={str(s).lower()}", subprocess.Popen(
                 ["chezmoi", "--config", f"{t}/chezmoi.toml", "--persistent-state", f"{t}/s{i}.boltdb",
                  "--cache", f"{t}/c{i}", "--source", SOURCE.replace("\\", "/"), "--destination", f"{t}/d{i}",
-                 "--override-data", json.dumps({"chezmoi": {"os": o}, "develop": d, "sshd": s}), "cat", live],
+                 "--override-data", json.dumps({"chezmoi": {"os": o}, "dev_runtimes": d, "ssh_server": s}), "cat", live],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 encoding="utf-8", errors="replace")))
         for label, p in procs:
@@ -441,7 +441,7 @@ def selftest():
         (f'{{"permissions": {{\n "allow": [{r},\n {s}], "deny": [\n {s}]}}}}', True),
         (f'{{"permissions": {{\n "allow": [\n {s},\n {r}], "deny": [\n {s}\n ]}}}}', True),
         (f'{{"permissions": {{\n "allow": [\n {s}\n ],\n "deny": [\n {s},\n {r}]}}}}', False),
-        (f'{{"permissions": {{"allow": [{s}{{{{ if .develop }}}}, "Bash(ls:*)"{{{{ end }}}}]}}}}', False),
+        (f'{{"permissions": {{"allow": [{s}{{{{ if .dev_runtimes }}}}, "Bash(ls:*)"{{{{ end }}}}]}}}}', False),
         (f'{{"permissions": {{"allow": [{s}{{{{- /* "Bash(rm:*)" */ -}}}}]}}}}', False),
         (f'{{"env": {{"U": "x:{{{{ includeTemplate "agentmemory-port" . }}}}"}}, "permissions": {{"allow": [{s}]}}}}', False),
         (f'{{"permissions": {{"allow": [{s}{{{{ if .x }}}}, {r}{{{{ end }}}}]}}}}', True),

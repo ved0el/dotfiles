@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
-# tools profile — shell integration for the mise-managed CLI tools.
+# cli_tools profile — shell integration for the mise-managed CLI tools.
 #
 # Sourced by ~/.zshrc's conf.d loop (after mise activates, so tool shims are on
 # PATH). This is shell config — aliases, env, fzf/zoxide init — NOT package

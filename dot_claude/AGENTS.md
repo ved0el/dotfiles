@@ -62,7 +62,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   2. *Apply* (`modify_settings.json`): after the merge every `permissions.allow` entry that was not
      already in the live file must match `allow-ok`, else the apply `fail`s listing the entries.
      Live-only entries are kept unjudged (they are the user's).
-  3. *`--scan`* (CI `lint`, and by hand): renders the sources for every os x develop x sshd (empty
+  3. *`--scan`* (CI `lint`, and by hand): renders the sources for every os x dev_runtimes x ssh_server (empty
      config, temp state and destination; chezmoi reads the committed source and runs its templates) and
      judges the rendered allow list.
   Union merge: remove a dropped entry from the live file by hand too (or add it to `$retired`).
@@ -82,7 +82,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`~/.claude/rules/desktop.md` is managed** (`dot_claude/rules/desktop.md`; Claude Code loads every
   `~/.claude/rules/*.md` by itself): the browser rule (agent-browser, per-client profiles, policy,
   never Zen) + the desktop rule (agent-desktop has no policy, so it lists the apps it never drives).
-  It follows the tools: applied with `tools`, and on Linux only with `apps` (`.chezmoiignore`; a
+  It follows the tools: applied with `cli_tools`, and on Linux only with `gui_apps` (`.chezmoiignore`; a
   headless server has no desktop). Any other file in `~/.claude/rules/` is machine-local and
   unmanaged: the home of a lesson about one machine (`nvd-rules-review` writes it there).
 
@@ -127,7 +127,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   ECC's rules aren't in the plugin — copy only what a project needs:
   `cp -r ~/.claude/plugins/cache/ecc/ecc/*/rules/{common,<lang>} .claude/rules/ecc/`
   (never globally: ~4.4k tokens per session).
-- **Memory = agentmemory** (`agentmemory@agentmemory`, `develop` only: its hooks + MCP bridge run
+- **Memory = agentmemory** (`agentmemory@agentmemory`, `dev_runtimes` only: its hooks + MCP bridge run
   `node`). **Plugin OFF for now (`false`)**: it hooked every tool call like ECC's observer and had
   distilled nothing after 65 sessions; Claude's own memory + ECC instincts cover the job. The
   server is registered only while the template says `true` (while `false`, part 2 stops and removes an
@@ -150,7 +150,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   - Diagnose: `agentmemory status --port <port>` / `doctor`; viewer = port + 2. Updating the
     server is the user's (`agentmemory upgrade` after a backup), never the bootstrap.
 
-- **LSP plugins:** `typescript-lsp` (develop) needs its server on PATH: mise
+- **LSP plugins:** `typescript-lsp` (dev_runtimes) needs its server on PATH: mise
   `npm:typescript-language-server` + `npm:typescript` (`develop.toml`). `csharp-lsp` is
   machine-local, not curated: csharp-ls installs through a .NET SDK, and `lookPath "dotnet"` also
   finds runtime-only boxes. On a C# box: `mise use -g dotnet@10 dotnet:csharp-ls@0.28.0` (0.29.0's
@@ -168,7 +168,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - `npx -y skills add <repo> --skill <spec> --agent claude-code -g -y --copy` — every flag is
   load-bearing: two different prompts need `npx -y` and `-y`; **without `--agent claude-code`
   Claude never sees the skill**; `--copy` because Windows symlinks need elevation.
-- npx is mise's node, so skills are part of the **`develop` profile** (template-gated in both
+- npx is mise's node, so skills are part of the **`dev_runtimes` profile** (template-gated in both
   part 2s); on Unix the step tries PATH → `mise exec` → warn, on Windows a failure fails part 2.
   `~/.claude/skills/` is not chezmoi-managed, except `nvd-rules-review/` (`dot_claude/skills/`, below).
 - `skillOverrides` turns off unused `mattpocock/skills` entries. A repo whose skills would ALL be

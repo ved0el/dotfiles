@@ -19,7 +19,7 @@ if (-not $env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME = Join-Path $HOME '.config
 # cleared) self-heals.
 Remove-Item env:MISE_GLOBAL_CONFIG_FILE -ErrorAction Ignore  # Ignore: no $Error record per launch
 Remove-Item env:MISE_CONFIG_DIR -ErrorAction Ignore
-# WM config homes (wm profile): komorebi/whkd/yasb read ~/.config/<tool>. komorebi
+# WM config homes (tiling profile): komorebi/whkd/yasb read ~/.config/<tool>. komorebi
 # defaults to ~/komorebi.json and whkd to ~/.config/whkdrc, so these are needed. The
 # bootstrap persists them (User scope) for startup launches; this covers the session.
 foreach ($wm in 'komorebi','whkd','yasb') {

@@ -39,8 +39,8 @@ if (-not (Get-Command mise -ErrorAction SilentlyContinue)) {
   exit 1
 }
 
-{{ if .tools -}}
-# rtk (rtk-ai/rtk, a `tools` mise tool) — install its Claude Code command-rewrite hook globally.
+{{ if .cli_tools -}}
+# rtk (rtk-ai/rtk, a `cli_tools` mise tool) — install its Claude Code command-rewrite hook globally.
 # --auto-patch edits ~/.claude/settings.json without prompting, keeping this bootstrap
 # non-interactive; it's idempotent so re-runs are safe.
 Invoke-Step 'rtk hook' { mise --cd $HOME exec -- rtk init -g --auto-patch }
@@ -102,9 +102,9 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
 # skips npx's own prompt, the trailing `-y` the CLI's confirmation, `--agent claude-code` the
 # agent picker (WITHOUT it the skill installs for codex/gemini/copilot only and Claude never sees
 # it), `--skill` pins the selection, `--copy` avoids symlinks (they need elevation on Windows,
-# which this bootstrap never takes). npx is mise's node, so skills belong to the `develop` profile
+# which this bootstrap never takes). npx is mise's node, so skills belong to the `dev_runtimes` profile
 # (hence `mise exec`, same as rtk above).
-{{ if .develop -}}
+{{ if .dev_runtimes -}}
 foreach ($entry in 'tt-a1i/archify:archify:archify', 'mattpocock/skills:*:ask-matt') {
   $repo, $spec, $anchor = $entry.Split(':')
   if (Test-Path (Join-Path $HOME ".claude\skills\$anchor")) { continue }
@@ -128,7 +128,7 @@ if ((Test-Path (Join-Path $HOME '.claude\skills\brandkit')) -or (Test-Path (Join
 # onboarding non-interactive. Started right away too, so the next session has memory.
 # Re-registered only when missing or its action differs. Launcher = pythonw (GUI subsystem, no
 # console) spawning pwsh with CREATE_NO_WINDOW: no flash at logon, unlike pwsh -WindowStyle Hidden
-# (conhost shows the window until pwsh hides it). python is a develop tool too; mise's `latest`
+# (conhost shows the window until pwsh hides it). python is a dev_runtimes tool too; mise's `latest`
 # junction survives Python upgrades; the exit code passes through to LastTaskResult.
 # NEVER `conhost.exe --headless`: it dies at LOGON with 0x80070003 (no pseudoconsole that early)
 # while working on demand. See dot_config/komorebi/AGENTS.md.
@@ -172,7 +172,7 @@ if (-not $elTask -or $elTask.Actions[0].Arguments -ne $elArgs) {
   }
 }
 
-{{ if .tools -}}
+{{ if .cli_tools -}}
 # codegraph MCP server, user scope. `cmd /c` because the launcher is codegraph.cmd, which a
 # shell-less spawn can't run. alwaysLoad keeps codegraph_explore out of tool-search deferral.
 # WinPS 5.1 strips bare `"` from native args, hence the \" escaping.
@@ -220,12 +220,12 @@ if (Test-Path (Join-Path $HOME '.claude\hooks\herdr-agent-state.ps1')) {
 }
 # <<< retired
 
-{{ if and .sshd .tools -}}
-# sshd profile (opt-in per machine): herdr-core (`hc`) at logon (with autologon that is right after
+{{ if and .ssh_server .cli_tools -}}
+# ssh_server profile (opt-in per machine): herdr-core (`hc`) at logon (with autologon that is right after
 # boot). Nothing else comes back by itself after a reboot: the user opens a terminal and runs
 # `clc` / `clr`.
 # pwsh -WindowStyle Hidden, NEVER `conhost --headless` (dies at logon, see the agentmemory task).
-# Re-registered only when missing or its action differs. Boxes without sshd get none of this.
+# Re-registered only when missing or its action differs. Boxes without ssh_server get none of this.
 # herdr-core (`hc`, part 1's official install): what herdr-app clients and `hc` attach to.
 # `server start` detaches and exits.
 $hcArgs = '-NoLogo -NoProfile -WindowStyle Hidden -Command & "$env:LOCALAPPDATA\Programs\herdr-core\herdr-core.exe" server start'

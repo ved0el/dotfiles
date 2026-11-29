@@ -13,8 +13,8 @@ fail() { echo "$1" >&2; failed=1; }
 
 # rtk (rtk-ai/rtk) — install its Claude Code command-rewrite hook globally. --auto-patch
 # edits ~/.claude/settings.json without prompting, keeping this bootstrap non-interactive;
-# it's idempotent so re-runs are safe. rtk is a `tools` mise tool.
-{{ if .tools -}}
+# it's idempotent so re-runs are safe. rtk is a `cli_tools` mise tool.
+{{ if .cli_tools -}}
 { command -v rtk >/dev/null 2>&1 && rtk init -g --auto-patch; } || \
   mise --cd "$HOME" exec -- rtk init -g --auto-patch || fail "[rtk] hook install failed"
 {{ end -}}
@@ -74,15 +74,15 @@ fi
 # (WITHOUT it the skill installs for codex/gemini/copilot only and Claude never sees it),
 # `--skill` pins the selection, and `--copy` avoids symlinks (Windows symlinks need elevation,
 # which this bootstrap never takes). npx comes from mise's node, so skills belong to the
-# `develop` profile; try PATH, then mise, then warn.
-{{ if .develop -}}
+# `dev_runtimes` profile; try PATH, then mise, then warn.
+{{ if .dev_runtimes -}}
 for _entry in tt-a1i/archify:archify:archify 'mattpocock/skills:*:ask-matt'; do
   _repo="${_entry%%:*}"; _rest="${_entry#*:}"; _spec="${_rest%:*}"; _anchor="${_rest##*:}"
   if [ -e "$HOME/.claude/skills/$_anchor" ]; then continue; fi
   { command -v npx >/dev/null 2>&1 && \
     npx -y skills add "$_repo" --skill "$_spec" --agent claude-code -g -y --copy; } || \
     mise --cd "$HOME" exec -- npx -y skills add "$_repo" --skill "$_spec" --agent claude-code -g -y --copy || \
-    fail "[skills] $_repo failed (needs node/npx from the develop profile)"
+    fail "[skills] $_repo failed (needs node/npx from the dev_runtimes profile)"
 done
 unset _entry _repo _rest _spec _anchor
 
@@ -185,7 +185,7 @@ unset _mise _unit
 {{ end -}}
 {{ end -}}
 
-{{ if .tools -}}
+{{ if .cli_tools -}}
 # codegraph MCP server, user scope. alwaysLoad keeps codegraph_explore out of tool-search deferral.
 if command -v claude >/dev/null 2>&1; then
   claude mcp get codegraph >/dev/null 2>&1 || \
@@ -237,8 +237,8 @@ if [ -e "$HOME/.claude/hooks/herdr-agent-state.sh" ]; then
 fi
 # <<< retired
 
-{{ if and .sshd .tools (eq .chezmoi.os "linux") -}}
-# sshd profile (Linux, opt-in per machine): herdr-core (`hc`) starts at boot. Nothing else comes
+{{ if and .ssh_server .cli_tools (eq .chezmoi.os "linux") -}}
+# ssh_server profile (Linux, opt-in per machine): herdr-core (`hc`) starts at boot. Nothing else comes
 # back by itself after a reboot: the user opens a terminal and runs `clc` / `clr`.
 # Linger starts the user manager at boot, with no login.
 _dir="$HOME/.config/systemd/user"
