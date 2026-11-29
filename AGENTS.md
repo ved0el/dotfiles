@@ -164,7 +164,8 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - CI (workflows, verify, GITHUB_TOKEN, Renovate): `.github/AGENTS.md`. A new file the bootstrap
   reads goes into e2e's `paths`.
 - Scripted edits on Windows: Python `write_text` writes CRLF — pass `newline="\n"` (or use Edit);
-  a whole-file diff after a small change = line endings.
+  a whole-file diff after a small change = line endings. `.gitattributes` keeps bash scripts LF in
+  every checkout: `core.autocrlf` would write CRLF, and Git Bash fails on it (`ecc-learn`).
 
 ## Enforced NEVER rules (hook)
 `.claude/hooks/never_rules.py` (PreToolUse, from the checked-in `.claude/settings.json`) blocks an
