@@ -190,11 +190,17 @@ if (-not $cgHave) {
 
 # Retired: the herdr TUI (herdr-server task, Claude hook) and the `claude remote-control` boot
 # server (claude-rc task). Guarded on existence, never on a profile key, so a box that changed its
-# profile still loses them. Nothing is stopped: the apply may run inside a session the server holds,
-# and the running server ends at the next reboot. The hook goes through herdr's own uninstall (it
-# edits ~/.claude/settings.json and deletes the script); the binary left PATH with the mise tool,
-# so find it under mise's data dir. Never installs anything: no binary = skip quietly.
+# profile still loses them; re-runs do nothing once they are gone. Nothing is stopped: the apply
+# may run inside a session the server holds, and the running server ends at the next reboot. The
+# hook goes through herdr's own uninstall (it edits ~/.claude/settings.json and deletes the
+# script), but only while herdr is NOT an active mise tool (a box that keeps the TUI keeps its
+# hook). The binary left PATH with the mise tool, so find it under mise's data dir, in a real
+# version folder: `latest`, `0`, `0.9` are junctions, which an sshd session won't follow
+# (`no_junction`). Never installs anything: `mise which` only reads; no binary = skip quietly.
+# This block stands alone (it uses only Invoke-Step, $HOME, $env:MISE_DATA_DIR): the acceptance
+# test runs it in a sandbox.
 # ponytail: one-shot cleanup; delete this block once every box has applied it.
+# >>> retired: herdr TUI, claude-rc
 foreach ($task in 'herdr-server', 'claude-rc') {
   if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
     Invoke-Step "retire $task task" { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction Stop }
@@ -202,9 +208,17 @@ foreach ($task in 'herdr-server', 'claude-rc') {
 }
 if (Test-Path (Join-Path $HOME '.claude\hooks\herdr-agent-state.ps1')) {
   $miseData = if ($env:MISE_DATA_DIR) { $env:MISE_DATA_DIR } else { Join-Path $HOME '.local\share\mise' }
-  $herdrExe = Get-ChildItem (Join-Path $miseData 'installs\herdr\*\herdr.exe') -ErrorAction SilentlyContinue | Select-Object -Last 1
-  if ($herdrExe) { Invoke-Step 'retire herdr claude hook' { & $herdrExe.FullName integration uninstall claude } }
+  $herdrExe = Get-ChildItem (Join-Path $miseData 'installs\herdr') -Directory -ErrorAction SilentlyContinue |
+    Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+    ForEach-Object { Join-Path $_.FullName 'herdr.exe' } |
+    Where-Object { Test-Path $_ } | Select-Object -Last 1
+  if ($herdrExe) {
+    # Native exit code probed as the codegraph step does: under 'Stop', 5.1 turns redirected stderr into an error.
+    $herdrActive = & { $ErrorActionPreference = 'Continue'; mise --cd $HOME which herdr 2>&1 | Out-Null; $LASTEXITCODE -eq 0 }
+    if (-not $herdrActive) { Invoke-Step 'retire herdr claude hook' { & $herdrExe integration uninstall claude } }
+  }
 }
+# <<< retired
 
 {{ if and .sshd .tools -}}
 # sshd profile (opt-in per machine): herdr-core (`hc`) at logon (with autologon that is right after

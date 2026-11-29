@@ -20,6 +20,9 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   - Output is sorted `toPrettyJson`; the first apply after Claude reorders keys shows `M`.
   - Never symlink it: Claude saves by rename, replacing the link.
 - The template is a template only so `statusLine.command` can branch per OS.
+- `remoteControlAtStartup` is `false` on every box: Remote Control is turned on by hand per session
+  (`/rc`, or `claude --rc` for a new one), and a conversation that had it on reconnects by itself on
+  `claude --resume` / `--continue`.
 - `/feedback` is off (`DISABLE_FEEDBACK_COMMAND` in the managed `env`): it uploads the whole
   transcript, kept for years — client and internal file contents included.
 - **`permissions.allow` = read-only commands only, Bash + PowerShell twins.** An allow rule skips

@@ -1,6 +1,6 @@
 ---
 name: nvd-rules-review
-description: Periodic review of the working rules. Collects what recent sessions taught (Claude's auto-memory, agentmemory sessions, ECC instincts when present) and the first-party Anthropic plugins that fit each project, presents a numbered proposal in which every item names its one target (the global ~/.claude/CLAUDE.md through its chezmoi source, one project's AGENTS.md, one machine's ~/.claude/rules/ file, or a project-scoped install), and applies only the items the user approves. Use when the session-start reminder says the review is due, or when the user asks to review, update or evolve the working rules, or which official skills or plugins to add.
+description: Periodic review of the working rules. Collects what recent sessions taught (Claude's auto-memory, agentmemory sessions, ECC instincts when present) and the first-party Anthropic plugins that fit each project, presents a numbered proposal in which every item names its one target (the global ~/.claude/CLAUDE.md through its chezmoi source, the desktop-tool rules file ~/.claude/rules/desktop.md through its chezmoi source, one project's AGENTS.md, one machine's own ~/.claude/rules/ file, or a project-scoped install), and applies only the items the user approves. Use when the session-start reminder says the review is due, or when the user asks to review, update or evolve the working rules, or which official skills or plugins to add.
 ---
 
 # Rules review
@@ -49,8 +49,9 @@ Every candidate gets exactly one target, or is dropped:
 
 | candidate | target |
 |---|---|
-| a correction or approach seen in 2+ projects | global `~/.claude/CLAUDE.md`, via its chezmoi source |
-| a lesson about tools or this one machine | this machine's `~/.claude/rules/<topic>.md`, never chezmoi |
+| a correction or approach seen in 2+ projects, or about a tool every machine has | global `~/.claude/CLAUDE.md`, via its chezmoi source |
+| about the desktop tools (agent-browser, agent-desktop) | `~/.claude/rules/desktop.md`, via its chezmoi source |
+| about this one machine only (its hardware, paths, role, what is installed only here) | this machine's `~/.claude/rules/<topic>.md`, edited in place, never through chezmoi |
 | one project's convention | that project's `AGENTS.md` |
 | a mechanical rule (a fixed pattern, a banned call, a file location) | a check in that scope (hook, linter, CI), not prose |
 | already covered | drop it, or sharpen the existing line |
@@ -81,8 +82,8 @@ text that will go into the file.
 
 ## 4. Apply what the user approves
 
-- Global rules: edit the chezmoi source, never the `$HOME` target. Follow that repo's `AGENTS.md`
-  (docs in the same change, its checks), then `chezmoi apply ~/.claude/CLAUDE.md`.
+- Global rules and `desktop.md`: edit the chezmoi source, never the `$HOME` target. Follow that repo's `AGENTS.md`
+  (docs in the same change, its checks), then `chezmoi apply` of that file.
 - Machine rules: edit `~/.claude/rules/<topic>.md` in place (create it if missing; one topic per
   file). Never through chezmoi (only `desktop.md` there is synced).
 - Project rules: that project's files only.

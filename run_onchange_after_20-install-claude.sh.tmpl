@@ -197,35 +197,45 @@ fi
 
 # Retired: the herdr TUI (herdr.service, Claude hook) and the `claude remote-control` boot server
 # (claude-rc.service). Guarded on existence, never on a profile key, so a box that changed its
-# profile still loses them. Nothing is stopped (no --now, no kill): the apply may run inside a
-# session the server holds, and the running server ends at the next reboot. The hook goes through
-# herdr's own uninstall (it edits ~/.claude/settings.json and deletes the script); the binary left
-# PATH with the mise tool, so find it under mise's data dir. Never installs anything: no binary =
-# skip quietly.
+# profile still loses them; re-runs do nothing once they are gone. Nothing is stopped (no --now,
+# no kill): the apply may run inside a session the server holds, and the running server ends at
+# the next reboot. The hook goes through herdr's own uninstall (it edits ~/.claude/settings.json
+# and deletes the script), but only while herdr is NOT an active mise tool (a box that keeps the
+# TUI keeps its hook). The binary left PATH with the mise tool, so find it under mise's data dir
+# (`<version>/herdr` or `<version>/bin/herdr`, by backend). Never installs anything: `mise which`
+# only reads; no binary = skip quietly. A unit's default.target.wants link goes with its file
+# (a plain rm -f: with no systemd user session `disable` cannot remove it).
+# This block stands alone (it uses only fail, HOME, PATH, MISE_DATA_DIR, XDG_DATA_HOME): the
+# acceptance test runs it in a sandbox.
 # ponytail: one-shot cleanup; delete this block once every box has applied it.
+# >>> retired: herdr TUI, claude-rc
 {{ if eq .chezmoi.os "linux" -}}
 _dir="$HOME/.config/systemd/user"
 _reload=0
 for _u in herdr.service claude-rc.service; do
   [ -e "$_dir/$_u" ] || continue
   if systemctl --user show-environment >/dev/null 2>&1; then
-    systemctl --user disable "$_u" && rm -f "$_dir/$_u" || fail "[retire] $_u removal failed"
+    systemctl --user disable "$_u" && rm -f "$_dir/$_u" "$_dir/default.target.wants/$_u" || fail "[retire] $_u removal failed"
     _reload=1
   else
-    rm -f "$_dir/$_u" || fail "[retire] $_u removal failed"
+    rm -f "$_dir/$_u" "$_dir/default.target.wants/$_u" || fail "[retire] $_u removal failed"
   fi
 done
 if [ "$_reload" = 1 ]; then systemctl --user daemon-reload || fail "[retire] daemon-reload failed"; fi
 unset _dir _reload _u
 {{ end -}}
 if [ -e "$HOME/.claude/hooks/herdr-agent-state.sh" ]; then
+  _md="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
   _herdr=""
-  for _b in "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"/installs/herdr/*/herdr; do
+  for _b in "$_md"/installs/herdr/*/herdr "$_md"/installs/herdr/*/bin/herdr; do
     if [ -x "$_b" ]; then _herdr=$_b; fi
   done
-  if [ -n "$_herdr" ]; then "$_herdr" integration uninstall claude || fail "[retire] herdr claude hook removal failed"; fi
-  unset _herdr _b
+  if [ -n "$_herdr" ] && ! mise --cd "$HOME" which herdr >/dev/null 2>&1; then
+    "$_herdr" integration uninstall claude || fail "[retire] herdr claude hook removal failed"
+  fi
+  unset _md _herdr _b
 fi
+# <<< retired
 
 {{ if and .sshd .tools (eq .chezmoi.os "linux") -}}
 # sshd profile (Linux, opt-in per machine): herdr-core (`hc`) starts at boot. Nothing else comes

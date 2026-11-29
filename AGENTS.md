@@ -136,7 +136,8 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - **The herdr TUI is retired** (not in mise; a box that wants it runs `mise use -g herdr`, machine-local), and
   so is the `claude remote-control` boot server: part 2 unregisters the `herdr-server` / `claude-rc` tasks, disables
   + deletes the `herdr.service` / `claude-rc.service` units and runs the old binary's `integration uninstall claude`
-  once, guarded on existence and never stopping a running process (it ends at the next reboot; the
+  (a real version folder, never a junction; only while herdr is not an active mise tool, so a box that
+  kept the TUI keeps its hook), guarded on existence on every re-run and never stopping a running process (it ends at the next reboot; the
   bootstrap never installs anything for it). psmux was retired earlier (the `.ps1` bootstrap unregisters
   `psmux-restore` + uninstalls it once).
   **herdr-core (`hc`)** = herdr-app's daemon: its official installer
