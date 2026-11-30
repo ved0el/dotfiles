@@ -152,6 +152,17 @@ if [ "$(command -v mise)" = "$HOME/.local/bin/mise" ]; then mise self-update --y
 mise --cd "$HOME" install --yes
 
 {{ if .cli_tools -}}
+# Codex CLI (OpenAI): the official installer from the openai/codex README. Skipped when codex is
+# on PATH. Not mise (its registry has codex): this is the vendor's own install, which updates
+# itself. Login is never automated (~/.codex holds the token). CODEX_NON_INTERACTIVE: at a
+# terminal the installer asks whether to start Codex, and that prompt holds the bootstrap.
+command -v codex >/dev/null 2>&1 || {
+  run_url https://chatgpt.com/codex/install.sh env CODEX_NON_INTERACTIVE=1 sh
+  echo "[codex] installed; run 'codex login' once on this machine"
+}
+{{ end -}}
+
+{{ if .cli_tools -}}
 # herdr-core (`hc`): official installer, per-user, into ~/.local/bin (`hc` beside it); self-updates
 # (`hc update`), so guard on it. Not mise: one install path on every OS (Windows can't use mise,
 # see the .ps1). A client's ssh finds it there even off PATH.

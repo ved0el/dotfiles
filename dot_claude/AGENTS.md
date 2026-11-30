@@ -92,6 +92,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   bash`) — they auto-update. **NEVER winget/brew/npm** (no auto-update; hook-enforced).
 - On Windows it runs inside `& { … }` so the installer's `StrictMode`/`Stop` stay in its scope.
 - It must exist before the plugin loop: that loop is guarded on `claude` and would never retry.
+- The Codex CLI follows the same rule (vendor installer, never mise/npm): root `AGENTS.md` -> Tools.
 
 ## Marketplaces & plugins — the bootstrap installs what's missing, never updates
 - **Install (part 2):** `marketplace add` for each `extraKnownMarketplaces` entry missing from

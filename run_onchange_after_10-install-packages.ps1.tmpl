@@ -338,6 +338,23 @@ if (Test-Path (Join-Path $ScoopDir 'apps\psmux')) { Invoke-Step 'uninstall psmux
 if (Get-Command mise -ErrorAction SilentlyContinue) {
   Set-GitHubToken  # here, not earlier: mise's shims (a gh from an earlier run) are on PATH only from here
   Invoke-Step 'mise install' { mise --cd $HOME install --yes } $GhHint
+  {{ if .cli_tools -}}
+  # Codex CLI (OpenAI): the official installer from the openai/codex README. Skipped when codex
+  # is on PATH. Not mise (its registry has codex): this is the vendor's own install, which updates
+  # itself. Login is never automated (~/.codex holds the token). CODEX_NON_INTERACTIVE: at a
+  # console the installer asks whether to start Codex, and that prompt holds the bootstrap.
+  if (-not (Get-Command codex -ErrorAction SilentlyContinue)) {
+    Invoke-Step 'codex' {
+      $env:CODEX_NON_INTERACTIVE = '1'
+      irm https://chatgpt.com/codex/install.ps1 | iex
+      if (Get-Command codex -ErrorAction SilentlyContinue) {
+        Write-Host "[codex] installed; run 'codex login' once on this machine"
+      } else {
+        Write-Host "[codex] installed, but codex is not on PATH in this session: open a new terminal, then run 'codex login' once" -ForegroundColor Yellow
+      }
+    } $GhHint
+  }
+{{ end -}}
 }
 
 {{ if .cli_tools -}}

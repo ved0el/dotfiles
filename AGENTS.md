@@ -116,6 +116,11 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - **agent-browser** = the agents' browser tool (mise `aqua:`): read `dot_agent-browser/AGENTS.md`.
 - **agent-desktop** = the agents' desktop-app tool (mise `github:`; aqua registry lacks it). No
   policy file: NEVER auto-allow it (hook-enforced); its app rules are in `dot_claude/rules/desktop.md`.
+- **Codex CLI** = the vendor's official installer, like Claude Code (`dot_claude/AGENTS.md` ->
+  Claude Code install), NOT mise although its registry has `codex`: the installer updates itself.
+  Part 1 runs it on every `cli_tools` box only while `codex` is missing from PATH, with
+  `CODEX_NON_INTERACTIVE=1` (else it asks "Start Codex now?" and holds the bootstrap). Unix goes through
+  `run_url`, Windows through `Invoke-Step`. Login (`codex login`, token in `~/.codex`) stays manual.
 - **delta** — wired by an idempotent `include.path` in the UNMANAGED `~/.gitconfig`; never
   manage `~/.gitconfig` (identity/signing stay machine-local).
 - **Global git hooks** — global `core.hooksPath` → `~/.config/git/hooks` (`cli_tools`, set only if
