@@ -83,7 +83,8 @@ text that will go into the file.
 ## 4. Apply what the user approves
 
 - Global rules and `desktop.md`: edit the chezmoi source, never the `$HOME` target. Follow that repo's `AGENTS.md`
-  (docs in the same change, its checks), then `chezmoi apply` of that file.
+  (docs in the same change, its checks), then `chezmoi apply` of that file. The approved items go
+  to the session open in the chezmoi source folder; none open: ask the user whether to edit from here.
 - Machine rules: edit `~/.claude/rules/<topic>.md` in place (create it if missing; one topic per
   file). Never through chezmoi (only `desktop.md` there is synced).
 - Project rules: that project's files only.

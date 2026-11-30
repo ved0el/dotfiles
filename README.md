@@ -119,7 +119,9 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   The rules review (`nvd-rules-review`) refreshes the catalogs and proposes each update; you approve it.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: English by default,
   common doc standards, `AGENTS.md` as each project's instruction file, and no project's details in
-  another project. A note about one machine goes in an unmanaged file in that machine's
+  another project. A session never writes into a folder another live session owns: it hands the
+  task to that session. Every request is rated mechanical, implementation or judgement, and a
+  session on a model below Opus hands what is above its tier to an Opus subagent. A note about one machine goes in an unmanaged file in that machine's
   `~/.claude/rules/`, never into a synced file. ECC learns instincts from your sessions (on Windows an hourly `ecc-learn` task
   runs its analysis). Every 30 days per machine, or once 5 new instincts exist, a new session offers a review
   (`nvd-rules-review`): a numbered proposal of rule changes, scope fixes and first-party plugins,

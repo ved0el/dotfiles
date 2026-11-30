@@ -74,7 +74,9 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`~/.claude/CLAUDE.md` is managed** (`dot_claude/CLAUDE.md`): the `@RTK.md` import (so rtk
   finds it present) + the working rules (English by default, doc standards, `AGENTS.md` per
   project, one scope per piece of information, customer names (the sensitive-terms list,
-  `dot_config/git/AGENTS.md`), replies, pasted text, model split, tool choice, non-ASCII by bytes;
+  `dot_config/git/AGENTS.md`), replies, pasted text, one folder one session (a foreign folder's
+  live session does the writing), model routing (rate the request, hand work above a below-Opus
+  session's tier up to Opus), tool choice, non-ASCII by bytes;
   kept current by `nvd-rules-review`, below) + the
   codegraph rule + the shell-tools rule (built-in Read/Grep/Glob first; rg/fd/… preferred if installed, never
   auto-allowed). `RTK.md` stays rtk-written and machine-local.
