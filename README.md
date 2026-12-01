@@ -114,7 +114,7 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
 - **Claude permissions:** only read-only commands are auto-allowed (git/gh/mise read subcommands,
   `ls`, `wc`, `eza`, codegraph; a hook refuses any other entry); everything else goes through auto mode's check. Secrets,
   other apps' data and browser data (`~/.ssh`, `.env*`, cloud/package-manager credentials, gh/Claude/Codex tokens, mail and chat
-  stores, agentmemory and ECC observations, Brave/Zen/agent profiles) are denied to Read/Edit.
+  stores, agentmemory observations, Brave/Zen/agent profiles) are denied to Read/Edit.
 - **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
   The rules review (`nvd-rules-review`) refreshes the catalogs and proposes each update; you approve it.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: English by default,
@@ -123,9 +123,7 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   task to that session. Every request is rated mechanical, implementation or judgement, and a
   session on a model below Opus hands what is above its tier to an Opus subagent (an agent given a
   brief just does it). A note about one machine goes in an unmanaged file in that machine's
-  `~/.claude/rules/`, never into a synced file. ECC learns instincts from your sessions (on
-  Windows an hourly `ecc-learn` task runs its analysis). Every 30 days per machine, or once 5 new
-  instincts exist, a new session offers a review (`nvd-rules-review`): a numbered proposal of rule
+  `~/.claude/rules/`, never into a synced file. Every 30 days per machine, a new session offers a review (`nvd-rules-review`): a numbered proposal of rule
   changes, scope fixes and first-party plugins, applied only as you approve.
 - **Terminal:** macOS = **Rex** (terminal + multiplexer; installed from its appcast, self-updates;
   config `~/.config/rex/init.lua`). Windows + Linux = **herdr-app** (herdr's desktop app, clients only:

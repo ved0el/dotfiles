@@ -34,13 +34,15 @@
 {{- end -}}
 {{- /* Retired keys: live-only keys survive the merge above, so a key dropped from the template
      must be unset here. claude-mem -> agentmemory; psmux's SessionEnd hook (statusline.ps1
-     -SessionEnd, the only SessionEnd entry we ever shipped) -> herdr.
+     -SessionEnd, the only SessionEnd entry we ever shipped) -> herdr; the ecc, cloudflare and
+     last30days plugins, their marketplaces and the ECC_* env keys were dropped (the template's
+     deniedMcpServers list replaces the live one, so its ecc entry goes with it).
      ponytail: one-shot; delete once every box has applied it. */ -}}
 {{- $retired := dict
       "hooks" (list "SessionEnd")
-      "env" (list "CLAUDE_MEM_CONTEXT_SHOW_TERMINAL_OUTPUT" "CLAUDE_MEM_WELCOME_HINT_ENABLED" "CLAUDE_MEM_TELEMETRY" "CLAUDE_MEM_TELEMETRY_ERRORS")
-      "enabledPlugins" (list "claude-mem@thedotmack")
-      "extraKnownMarketplaces" (list "thedotmack") -}}
+      "env" (list "CLAUDE_MEM_CONTEXT_SHOW_TERMINAL_OUTPUT" "CLAUDE_MEM_WELCOME_HINT_ENABLED" "CLAUDE_MEM_TELEMETRY" "CLAUDE_MEM_TELEMETRY_ERRORS" "ECC_HOOK_PROFILE" "ECC_GATEGUARD" "ECC_INSTINCT_CONFIDENCE_THRESHOLD")
+      "enabledPlugins" (list "claude-mem@thedotmack" "ecc@ecc" "cloudflare@cloudflare" "last30days@last30days-skill")
+      "extraKnownMarketplaces" (list "thedotmack" "ecc" "cloudflare" "last30days-skill") -}}
 {{- range $k, $keys := $retired -}}
 {{-   $m := get $live $k -}}
 {{-   if kindIs "map" $m -}}{{- range $keys -}}{{- $_ := unset $m . -}}{{- end -}}{{- end -}}

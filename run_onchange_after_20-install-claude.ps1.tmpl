@@ -156,22 +156,6 @@ if (Get-ScheduledTask -TaskName 'agentmemory' -ErrorAction SilentlyContinue) {
 {{ end -}}
 {{ end -}}
 
-# ECC continuous learning: on Windows its observer is started by a hook and dies with the hook's
-# Job Object (ECC #2489), so this task runs one analysis pass every hour instead
-# (~/.local/bin/ecc-learn; Haiku with Read/Write only, into ECC's instinct folders). Bash comes from
-# $env:CLAUDE_CODE_GIT_BASH_PATH, read when the task runs: scoop's versioned bash.exe moves on
-# every `scoop update git`. Re-registered only when missing or its action differs.
-$elArgs = '-NoLogo -NoProfile -WindowStyle Hidden -Command & $env:CLAUDE_CODE_GIT_BASH_PATH "$HOME/.local/bin/ecc-learn"'
-$elTask = Get-ScheduledTask -TaskName 'ecc-learn' -ErrorAction SilentlyContinue
-if (-not $elTask -or $elTask.Actions[0].Arguments -ne $elArgs) {
-  Invoke-Step 'ecc-learn task' {
-    Register-ScheduledTask -TaskName 'ecc-learn' -Force -ErrorAction Stop `
-      -Action (New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument $elArgs -WorkingDirectory $HOME) `
-      -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)) `
-      -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)) | Out-Null
-  }
-}
-
 {{ if .cli_tools -}}
 # codegraph MCP server, user scope. `cmd /c` because the launcher is codegraph.cmd, which a
 # shell-less spawn can't run. alwaysLoad keeps codegraph_explore out of tool-search deferral.
@@ -219,6 +203,43 @@ if (Test-Path (Join-Path $HOME '.claude\hooks\herdr-agent-state.ps1')) {
   }
 }
 # <<< retired
+
+# Dropped from the template: the ecc, cloudflare and last30days plugins (each with its marketplace),
+# the hourly ecc-learn task and its script and config. Guarded on existence, outside every profile
+# gate, and independent of claude being installed. The observation and instinct data under
+# ~/.local/share/ecc-homunculus stays: it is the user's.
+# This block stands alone (it uses only Invoke-Step, $HOME, PATH, claude): the acceptance test runs it in a sandbox.
+# ponytail: one-shot cleanup; delete this block once every box has applied it.
+# >>> retired: ecc, cloudflare, last30days
+if (Get-ScheduledTask -TaskName 'ecc-learn' -ErrorAction SilentlyContinue) {
+  Invoke-Step 'retire ecc-learn task' { Unregister-ScheduledTask -TaskName 'ecc-learn' -Confirm:$false -ErrorAction Stop }
+}
+foreach ($rel in '.local\bin\ecc-learn', '.local\share\ecc-homunculus\config.json') {
+  $file = Join-Path $HOME $rel
+  if (Test-Path $file) { Invoke-Step "retire $rel" { Remove-Item -LiteralPath $file -Force -ErrorAction Stop } }
+}
+if (Get-Command claude -ErrorAction SilentlyContinue) {
+  # The list holds installs of every scope; `uninstall` acts on user scope only. A failed read or a reply
+  # that is not a JSON array is a failed step and leaves the list empty (nothing is uninstalled). The
+  # array test is on the text: 5.1 ConvertFrom-Json returns nothing for `[]`. ForEach-Object unrolls the
+  # array 5.1 returns as one item.
+  $global:DropHave = @()
+  Invoke-Step 'read plugin list' {
+    $t = (claude plugin list --json | Out-String).Trim()
+    if ($global:LASTEXITCODE -ne 0) { return }
+    if ($t -notmatch '^\[') { Write-Host "not a JSON array: $t"; $global:LASTEXITCODE = 1; return }
+    $global:DropHave = @($t | ConvertFrom-Json | ForEach-Object { $_ })
+  }
+  $dropHave = $global:DropHave
+  foreach ($id in 'ecc@ecc', 'cloudflare@cloudflare', 'last30days@last30days-skill') {
+    if (-not @($dropHave | Where-Object { $_.id -eq $id -and $_.scope -eq 'user' })) { continue }
+    $elsewhere = @($dropHave | Where-Object { $_.id -eq $id -and $_.scope -ne 'user' }).Count
+    # The marketplace goes only after the uninstall succeeded (the exit code is the step's result) and
+    # while no project or local install of the plugin still uses it.
+    Invoke-Step "retire plugin $id" { claude plugin uninstall $id; if ($LASTEXITCODE -eq 0 -and -not $elsewhere) { claude plugin marketplace remove $id.Split('@')[1] } }
+  }
+}
+# <<< retired: ecc, cloudflare, last30days
 
 {{ if and .ssh_server .cli_tools -}}
 # ssh_server profile (opt-in per machine): herdr-core (`hc`) at logon (with autologon that is right after

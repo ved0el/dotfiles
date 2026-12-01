@@ -1,14 +1,10 @@
 {
   "env": {
     "PONYTAIL_DEFAULT_MODE": "ultra",
-    "ECC_HOOK_PROFILE": "standard",
-    "ECC_GATEGUARD": "off",
-    "ECC_INSTINCT_CONFIDENCE_THRESHOLD": "1",
     "DISABLE_FEEDBACK_COMMAND": "1",
     "AGENTMEMORY_URL": "http://localhost:{{ includeTemplate "agentmemory-port" . }}"
   },
   "deniedMcpServers": [
-    { "serverName": "plugin:ecc:chrome-devtools" },
     { "serverName": "claude.ai Microsoft 365" }
   ],
   "permissions": {
@@ -291,10 +287,7 @@
     "frontend-design@claude-plugins-official": true,
     "superpowers@claude-plugins-official": true,
     "claude-md-management@claude-plugins-official": true,
-    "security-guidance@claude-plugins-official": true,
-    "last30days@last30days-skill": true,
-    "cloudflare@cloudflare": true,
-    "ecc@ecc": true
+    "security-guidance@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "claude-plugins-official": {
@@ -307,13 +300,6 @@
       "source": {
         "source": "github",
         "repo": "DietrichGebert/ponytail"
-      },
-      "autoUpdate": false
-    },
-    "last30days-skill": {
-      "source": {
-        "source": "github",
-        "repo": "mvanhorn/last30days-skill"
       },
       "autoUpdate": false
     },
@@ -330,20 +316,6 @@
       "source": {
         "source": "github",
         "repo": "pbakaus/impeccable"
-      },
-      "autoUpdate": false
-    },
-    "cloudflare": {
-      "source": {
-        "source": "github",
-        "repo": "cloudflare/skills"
-      },
-      "autoUpdate": false
-    },
-    "ecc": {
-      "source": {
-        "source": "github",
-        "repo": "affaan-m/ECC"
       },
       "autoUpdate": false
     }

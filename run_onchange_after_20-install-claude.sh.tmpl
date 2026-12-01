@@ -237,6 +237,62 @@ if [ -e "$HOME/.claude/hooks/herdr-agent-state.sh" ]; then
 fi
 # <<< retired
 
+# Dropped from the template: the ecc, cloudflare and last30days plugins (each with its marketplace),
+# the ecc-learn script and the observer config. Guarded on existence, outside every profile gate,
+# and independent of claude being installed. The observation and instinct data under
+# ~/.local/share/ecc-homunculus stays: it is the user's.
+# This block stands alone (it uses only fail, HOME, PATH, claude): the acceptance test runs it in a sandbox.
+# ponytail: one-shot cleanup; delete this block once every box has applied it.
+# >>> retired: ecc, cloudflare, last30days
+for _f in "$HOME/.local/bin/ecc-learn" "$HOME/.local/share/ecc-homunculus/config.json"; do
+  if [ -e "$_f" ]; then rm -f "$_f" || fail "[retire] $_f removal failed"; fi
+done
+if command -v claude >/dev/null 2>&1; then
+  # The list holds installs of every scope; `uninstall` acts on user scope only. A failed read or a
+  # reply that is not a JSON array fails the script and leaves _have empty (nothing is uninstalled).
+  # awk (POSIX only) turns the JSON into "<id> <scope>" lines: it counts nesting depth and takes
+  # "id" / "scope" only at the entry's own level (depth 2), whatever the key order and nested objects.
+  _have=
+  if ! _raw=$(claude plugin list --json); then
+    fail "[retire] claude plugin list failed"
+  else
+    _t=${_raw#"${_raw%%[![:space:]]*}"}
+    case $_t in
+      '['*) _have=$(printf '%s\n' "$_raw" | awk '
+        { buf = buf $0 "\n" }
+        END {
+          n = length(buf)
+          for (i = 1; i <= n; i++) {
+            c = substr(buf, i, 1)
+            if (ins) {
+              if (c == "\\") { tok = tok substr(buf, i + 1, 1); i++ }
+              else if (c == "\"") {
+                ins = 0
+                if (d == 2) { if (after) { if (key == "id") id = tok; else if (key == "scope") sc = tok; after = 0 } else key = tok }
+              } else tok = tok c
+            } else if (c == "\"") { ins = 1; tok = "" }
+            else if (c == "[" || c == "{") { d++; if (c == "{" && d == 2) { id = ""; sc = ""; after = 0 } }
+            else if (c == "]" || c == "}") { if (c == "}" && d == 2 && id != "") print id, sc; d--; if (d == 2) after = 0 }
+            else if (c == ":" && d == 2) after = 1
+            else if (c == "," && d == 2) after = 0
+          }
+        }') ;;
+      *) fail "[retire] claude plugin list did not print a JSON array" ;;
+    esac
+  fi
+  for _id in ecc@ecc cloudflare@cloudflare last30days@last30days-skill; do
+    printf '%s\n' "$_have" | grep -qxF "$_id user" || continue
+    _elsewhere=$(printf '%s\n' "$_have" | grep -F "$_id " | grep -vxF "$_id user" || true)
+    # The marketplace goes only after the uninstall succeeded and while no project or local install
+    # of the plugin still uses it.
+    if ! claude plugin uninstall "$_id"; then fail "[retire] $_id removal failed"; continue; fi
+    if [ -z "$_elsewhere" ]; then claude plugin marketplace remove "${_id#*@}" || fail "[retire] $_id marketplace removal failed"; fi
+  done
+  unset _raw _t _have _id _elsewhere
+fi
+unset _f
+# <<< retired: ecc, cloudflare, last30days
+
 {{ if and .ssh_server .cli_tools (eq .chezmoi.os "linux") -}}
 # ssh_server profile (Linux, opt-in per machine): herdr-core (`hc`) starts at boot. Nothing else comes
 # back by itself after a reboot: the user opens a terminal and runs `clc` / `clr`.

@@ -114,25 +114,18 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - Id lists render from the template via `includeTemplate … | fromJson` (single source); the
   rendered ids are part 2's run_onchange fingerprint.
 - **`false` in `enabledPlugins` = installed but OFF** (both loops ignore the value). To remove a
-  plugin, delete its line AND `claude plugin uninstall` it. `ecc@ecc` and
-  `cloudflare@cloudflare` are installed AND enabled everywhere like the rest; ECC's hooks run at
-  `ECC_HOOK_PROFILE=standard` with GateGuard off (`ECC_GATEGUARD=off`), both in the managed `env`;
-  its continuous-learning observer can't run on native Windows (it dies with the starting hook's
-  Job Object), so part 2's hourly `ecc-learn` task runs the analysis there (`dot_local/bin/executable_ecc-learn`,
-  idle gate off: Remote Control/ssh work looks idle; a `claude` shim isolates the unattended
-  analyzer: `--setting-sources ""`, no MCP, no shell/web tools, Read of that project's folder and
-  writes to its instinct folder only, `--permission-mode dontAsk`; the shim exits 1 unless exactly one
-  argument is `Read,Write`, so a changed ECC flag fails instead of running unscoped); on Unix `dot_local/share/ecc-homunculus/config.json`
-  turns ECC's own observer on (60 min). The global bucket (sessions outside a git repo) is skipped.
-  `ECC_INSTINCT_CONFIDENCE_THRESHOLD=1` (managed `env`): ECC injects no instinct into sessions (its
-  default is 0.7, up to 6); a lesson takes effect only as a rule the user approved in
-  `nvd-rules-review`. Lower it (e.g. 0.9) once instincts prove good.
-  ECC's rules aren't in the plugin — copy only what a project needs:
-  `cp -r ~/.claude/plugins/cache/ecc/ecc/*/rules/{common,<lang>} .claude/rules/ecc/`
-  (never globally: ~4.4k tokens per session).
+  plugin, delete its line AND `claude plugin uninstall` it.
+- **Dropped plugins (one-shot cleanup):** part 2 uninstalls the ecc, cloudflare and last30days plugins with their
+  marketplaces, unregisters the Windows `ecc-learn` task and deletes `~/.local/bin/ecc-learn` and
+  `~/.local/share/ecc-homunculus/config.json`; `modify_settings.json` unsets their keys. The rest of
+  `~/.local/share/ecc-homunculus/` (observations, instincts) is user data the template never deletes: delete it
+  by hand. Its observation deny rules in the settings template stay until every box has done so; delete the
+  cleanup blocks once every box has applied them. Only user-scope installs are removed (a project's own
+  install stays, and so does its marketplace); `claude plugin uninstall` also deletes that plugin's own data
+  folder under `~/.claude/plugins/data/`.
 - **Memory = agentmemory** (`agentmemory@agentmemory`, `dev_runtimes` only: its hooks + MCP bridge run
-  `node`). **Plugin OFF for now (`false`)**: it hooked every tool call like ECC's observer and had
-  distilled nothing after 65 sessions; Claude's own memory + ECC instincts cover the job. The
+  `node`). **Plugin OFF for now (`false`)**: it hooked every tool call and had
+  distilled nothing after 65 sessions; Claude's own memory covers the job. The
   server is registered only while the template says `true` (while `false`, part 2 stops and removes an
   existing logon task / systemd unit / LaunchAgent); `true` turns the plugin and the server back on. It replaced claude-mem (part 2 uninstalls `claude-mem@thedotmack` once; `~/.claude-mem/`
   data is left alone). Two halves:
@@ -181,15 +174,14 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   — the lock (`~/.agents/.skill-lock.json`) would make `update` restore it.
 
 ## Rules review
-- `dot_claude/skills/nvd-rules-review/` turns what sessions taught (auto-memory, agentmemory, ECC
-  instincts) and the first-party plugins of `claude-plugins-official` into a numbered proposal,
+- `dot_claude/skills/nvd-rules-review/` turns what sessions taught (auto-memory, agentmemory)
+  and the first-party plugins of `claude-plugins-official` into a numbered proposal,
   one target scope per item; it changes nothing the user hasn't approved.
 - The reminder is the curated SessionStart hook (`startup` only): `dot_claude/hooks/nvd-rules-review-due.ps1`
   on Windows, `executable_nvd-rules-review-due.sh` on Unix, each OS-gated in `.chezmoiignore`. **Keep
   the two in sync.** Due when `~/.local/state/nvd-rules-review/last-review` (per machine; the skill
-  writes it) is 30+ days old or missing, or once 5+ ECC instinct files are newer than it; silent
-  in agent-team teammates (`CLAUDE_CODE_SESSION_ATTENDED=0`). An instinct promoted to a rule moves
-  to `instincts/retired/`, so ECC stops injecting it into sessions.
+  writes it) is 30+ days old or missing; silent
+  in agent-team teammates (`CLAUDE_CODE_SESSION_ATTENDED=0`).
 - No scheduler and no headless run: an unattended review would need the write/exec permissions
   the read-only allow list forbids.
 

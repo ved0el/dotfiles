@@ -30,7 +30,7 @@ Apply in every project; a project's own `AGENTS.md` / `CLAUDE.md` wins where it 
   never `--no-verify`. Check text git never sees (a PR, an issue, a mail) against it first.
 - **Talking to the user:** chat replies are in Vietnamese and short. During long work, say in one
   line what is happening instead of exploring silently. Anything written to a file (rules,
-  memories, instincts, notes) follows the English rule above.
+  memories, notes) follows the English rule above.
 - **Text the user will paste** (a chat message, a mail) goes in the reply as one plain-text code
   block, not into a file.
 - **One folder, one session:** before a session changes anything (edit, commit, push, that project's

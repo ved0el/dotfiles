@@ -43,14 +43,12 @@ install.ps1
 .local/bin/bp
 .claude/statusline.sh
 .claude/hooks/nvd-rules-review-due.sh
-.local/share/ecc-homunculus/config.json
 {{ else }}
 .config/powershell
 .config/mise/conf.d/windows.toml
 .config/starship.toml
 .claude/statusline.ps1
 .claude/hooks/nvd-rules-review-due.ps1
-.local/bin/ecc-learn
 {{ end }}
 
 # herdr-app only on clients (`gui_apps`) off macOS (Rex there); a server keeps just herdr-core.
