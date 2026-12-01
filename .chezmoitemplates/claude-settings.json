@@ -212,6 +212,8 @@
       "Edit(**/.env.*)",
       "Read(~/.codex/**)",
       "Edit(~/.codex/**)",
+      "Read(~/.grok/**)",
+      "Edit(~/.grok/**)",
       "Read(~/.agentmemory/**)",
       "Edit(~/.agentmemory/**)",
       "Read(~/AppData/Roaming/agentmemory/**)",
@@ -282,10 +284,10 @@
     "agentmemory@agentmemory": true,
     "typescript-lsp@claude-plugins-official": true,
 {{- end }}
-    "impeccable@impeccable": true,
+    "impeccable@impeccable": false,
     "ponytail@ponytail": true,
-    "frontend-design@claude-plugins-official": true,
-    "superpowers@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": false,
+    "superpowers@claude-plugins-official": false,
     "claude-md-management@claude-plugins-official": true,
     "security-guidance@claude-plugins-official": true
   },

@@ -64,8 +64,8 @@ existing scoop/mise elsewhere is kept, not moved.
 
 | Profile | Default | Adds |
 |---|---|---|
-| base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins (incl. impeccable) |
-| **cli_tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, vivid, …), the Codex CLI unless one is already on PATH (`codex login` stays manual), delta and the global hooks for git |
+| base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins |
+| **cli_tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, vivid, …), delta and the global hooks for git |
 | **dev_runtimes** | off | language runtimes via mise (`conf.d/develop.toml.tmpl`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
 | **gui_apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
 | **tiling** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
@@ -115,6 +115,11 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   `ls`, `wc`, `eza`, codegraph; a hook refuses any other entry); everything else goes through auto mode's check. Secrets,
   other apps' data and browser data (`~/.ssh`, `.env*`, cloud/package-manager credentials, gh/Claude/Codex tokens, mail and chat
   stores, agentmemory observations, Brave/Zen/agent profiles) are denied to Read/Edit.
+- **Other agents:** this repo does not install or manage Codex or Grok Build. Install one by hand with
+  its vendor's installer and sign in yourself; their homes (`~/.codex`, `~/.grok`) are denied to Claude.
+- **Plugins:** superpowers, impeccable and frontend-design are installed but off at user level
+  (`enabledPlugins` `false`). A project that wants one turns it on in its own settings:
+  `claude plugin enable <id> --scope project` run in that project.
 - **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
   The rules review (`nvd-rules-review`) refreshes the catalogs and proposes each update; you approve it.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: how sessions hand work

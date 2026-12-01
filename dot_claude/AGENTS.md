@@ -29,7 +29,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   auto mode's safety check, and **rtk's hook returns `allow` for any command an allow rule matches**
   (with `Bash(git:*)` it auto-ran `git push --force`). No file-content readers either (rg, fd,
   bat, cat, head, jq, yq, …): the Read/Edit secret-path denies (`~/.ssh`, `.env*`, gh/Claude
-  tokens, Codex/agentmemory/ECC-observation/Mailspring/Beeper data, cloud and package-manager
+  tokens, Codex/Grok/agentmemory/ECC-observation/Mailspring/Beeper data, cloud and package-manager
   credentials, Windows credential stores, Brave/Zen/agent-browser data) don't cover the shell. `~/.noovado` and the
   transcripts are NOT denied: `nvd-rates` and `nvd-rules-review` read them. So: git/gh/mise/codegraph as
   read-only SUBCOMMANDS (`git status`, `gh pr view`, `mise ls`, `codegraph explore`, …), `ls`/`wc`/
@@ -90,12 +90,12 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   bash`) — they auto-update. **NEVER winget/brew/npm** (no auto-update; hook-enforced).
 - On Windows it runs inside `& { … }` so the installer's `StrictMode`/`Stop` stay in its scope.
 - It must exist before the plugin loop: that loop is guarded on `claude` and would never retry.
-- The Codex CLI follows the same rule (vendor installer, never mise/npm): root `AGENTS.md` -> Tools.
+- Other agents (Codex, Grok Build) are not installed by the bootstrap: root `AGENTS.md` -> Tools.
 
 ## Marketplaces & plugins — the bootstrap installs what's missing, never updates
 - **Install (part 2):** `marketplace add` for each `extraKnownMarketplaces` entry missing from
   `claude plugin marketplace list --json`, then `claude plugin install -y` for each missing
-  `enabledPlugins` id. Both lists are local reads (zero network when complete). `-y` is required
+  `enabledPlugins` id (one whose value is `false` is then switched off again with `claude plugin disable`). Both lists are local reads (zero network when complete). `-y` is required
   (no TTY). A failed call fails the script (Windows: `Invoke-Step`; Unix: `fail` + exit 1 at the end), so chezmoi retries it.
 - **Updating is the user's, inside Claude — NOT `czu`** (`czu` = git pull + apply, i.e. install
   what's missing). Third-party marketplaces do NOT auto-update (below): `nvd-rules-review` runs
@@ -108,9 +108,15 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   update is read before it lands); the official one auto-updates by default. Claude's own `marketplace add`
   may drop the key on the first run; the merge puts it back.
 - Id lists render from the template via `includeTemplate … | fromJson` (single source); the
-  rendered ids are part 2's run_onchange fingerprint.
-- **`false` in `enabledPlugins` = installed but OFF** (both loops ignore the value). To remove a
-  plugin, delete its line AND `claude plugin uninstall` it.
+  rendered ids and their `true`/`false` values are part 2's run_onchange fingerprint.
+- **`false` in `enabledPlugins` = installed but OFF.** `install -y` switches a plugin on even when the settings
+  say `false`, so part 2 runs `claude plugin disable <id> --scope user` right after installing a `false` plugin (a plugin
+  already installed gets no call; a failure of either call fails the step). To remove a plugin, delete its
+  line AND `claude plugin uninstall` it.
+- **superpowers, impeccable and frontend-design are off at user level** (`false`, still installed). A project turns
+  one on with `claude plugin enable <id> --scope project` (writes its `.claude/settings.json`; `--scope local`
+  for this user only): `enabledPlugins` merges per id and the project's value wins. Without `--scope` it would
+  turn the plugin on at user level and the next apply would turn it off again.
 - **Dropped plugins (one-shot cleanup):** part 2 uninstalls the ecc, cloudflare and last30days plugins with their
   marketplaces, unregisters the Windows `ecc-learn` task and deletes `~/.local/bin/ecc-learn` and
   `~/.local/share/ecc-homunculus/config.json`; `modify_settings.json` unsets their keys. The rest of

@@ -21,7 +21,7 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   elsewhere (the old `current` junction fails over SSH) — in `run_after_15-git-bash-path.ps1`
   (every apply: under `no_junction` each `scoop update git` deletes the versioned dir). `bootstrap-steps.ps1`'s `Set-GitHubToken`
   exports a logged-in gh's token (gh = a mise tool) as `GITHUB_TOKEN` for mise's API calls;
-  part 1 calls it again right before `mise install`, once mise's shims are on PATH.
+  part 1 calls it again right before `mise install`, once mise's shims are on PATH, and removes it from its own environment right after, so no vendor installer sees it.
 - **`SCOOP` / `MISE_DATA_DIR` are User scope, set BEFORE installing** (the installers read them;
   default `~/.local/share/{scoop,mise}`); their shims go on User PATH. An existing root elsewhere
   is kept with a warning — never moved (scoop's shims/junctions hold absolute paths). A root OUTSIDE the user

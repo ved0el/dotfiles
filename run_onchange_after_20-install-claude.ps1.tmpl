@@ -63,8 +63,8 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
 
 # Claude Code marketplaces + plugins — INSTALL ONLY WHAT'S MISSING. The ids below are
 # rendered straight out of .chezmoitemplates/claude-settings.json, so that file stays the single
-# source of truth and the rendered list doubles as this script's run_onchange fingerprint:
-# declaring a new marketplace/plugin re-fires the script, unrelated settings churn doesn't.
+# source of truth and the rendered ids with their on/off values double as this script's run_onchange
+# fingerprint: declaring a marketplace/plugin or flipping one re-fires the script, unrelated settings churn doesn't.
 # `plugin list`/`marketplace list` are local reads, so a box that already has everything
 # does no network work. Updating what IS installed is the user's, inside Claude (third-party
 # marketplaces have autoUpdate off; the nvd-rules-review skill proposes updates; dot_claude/AGENTS.md) — never this bootstrap.
@@ -74,10 +74,15 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
 {{- range $name, $mk := $settings.extraKnownMarketplaces }}
   if ($haveMk -notcontains '{{ $name }}') { Invoke-Step 'marketplace {{ $name }}' { claude plugin marketplace add '{{ index $mk.source "repo" | default (index $mk.source "url") }}' } }
 {{- end }}
-  # -y is mandatory: the install prompt has no TTY here and would otherwise hang.
+  # -y is mandatory: the install prompt has no TTY here and would otherwise hang. It also switches
+  # the plugin on even when the settings say false, so a false one is disabled again right after.
   $havePlugin = @(); try { $havePlugin = @((claude plugin list --json | Out-String | ConvertFrom-Json).id) } catch { }
-{{- range $id, $_ := $settings.enabledPlugins }}
+{{- range $id, $on := $settings.enabledPlugins }}
+{{- if $on }}
   if ($havePlugin -notcontains '{{ $id }}') { Invoke-Step 'plugin {{ $id }}' { claude plugin install -y '{{ $id }}' } }
+{{- else }}
+  if ($havePlugin -notcontains '{{ $id }}') { Invoke-Step 'plugin install/disable {{ $id }}' { claude plugin install -y '{{ $id }}'; if ($LASTEXITCODE -eq 0) { claude plugin disable '{{ $id }}' --scope user } } }
+{{- end }}
 {{- end }}
   # claude-mem was replaced by agentmemory: uninstall it + its marketplace (~/.claude-mem data stays).
   # ponytail: one-shot cleanup; delete this block once every box has applied it.

@@ -29,8 +29,8 @@ command -v claude >/dev/null 2>&1 || \
 
 # Claude Code marketplaces + plugins — INSTALL ONLY WHAT'S MISSING. The ids below are
 # rendered straight out of .chezmoitemplates/claude-settings.json, so that file stays the single
-# source of truth and the rendered list doubles as this script's run_onchange fingerprint:
-# declaring a new marketplace/plugin re-fires the script, unrelated settings churn doesn't.
+# source of truth and the rendered ids with their on/off values double as this script's run_onchange
+# fingerprint: declaring a marketplace/plugin or flipping one re-fires the script, unrelated settings churn doesn't.
 # `plugin list`/`marketplace list` are local reads, so a box that already has everything
 # does no network work. Updating what IS installed is the user's, inside Claude (third-party marketplaces
 # have autoUpdate off; nvd-rules-review proposes updates; dot_claude/AGENTS.md). grep -F over the --json dump keeps this jq-free.
@@ -42,11 +42,16 @@ if command -v claude >/dev/null 2>&1; then
     claude plugin marketplace add '{{ index $mk.source "repo" | default (index $mk.source "url") }}' || \
     fail "[claude] marketplace add {{ $name }} failed"
 {{- end }}
-  # -y is mandatory: the install prompt has no TTY here and would otherwise hang.
+  # -y is mandatory: the install prompt has no TTY here and would otherwise hang. It also switches
+  # the plugin on even when the settings say false, so a false one is disabled again right after.
   have_plugin=$(claude plugin list --json 2>/dev/null || true)
-{{- range $id, $_ := $settings.enabledPlugins }}
+{{- range $id, $on := $settings.enabledPlugins }}
   printf '%s' "$have_plugin" | grep -qF '"{{ $id }}"' || \
+{{- if $on }}
     claude plugin install -y '{{ $id }}' || fail "[claude] install {{ $id }} failed"
+{{- else }}
+    { claude plugin install -y '{{ $id }}' && claude plugin disable '{{ $id }}' --scope user; } || fail "[claude] install or disable {{ $id }} failed"
+{{- end }}
 {{- end }}
   # claude-mem was replaced by agentmemory: uninstall it + its marketplace (~/.claude-mem data stays).
   # ponytail: one-shot cleanup; delete this block once every box has applied it.
