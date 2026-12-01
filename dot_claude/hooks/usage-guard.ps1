@@ -1,14 +1,12 @@
 # PreToolUse hook (curated in .chezmoitemplates/claude-settings.json) for Agent|Task|Workflow:
 # hold back NEW delegated work once the plan's 5-hour or weekly limit is at $Level% or more.
-# The statusline leaves the plan's rate_limits in ~/.local/state/claude-usage/snapshot.json
-# (hooks never get them). A denial tells the model to ask the user; once per window and session,
-# plus every call within $Hold seconds of the session's last denial (calls sent together).
-# Every failure of its own is silent: exit 0, never 2. Keep in sync with usage-guard.sh
-# (same logic, same text).
-# shortcut: a marker per stopped session is never removed (one small file each), prune old ones
-# if the state folder ever grows noticeable.
-# shortcut: the snapshot is one file per OS user: sessions signed in to different accounts overwrite each
-# other's figures; key the snapshot by session id (both inputs carry it) if that happens in practice.
+# The statusline leaves each session's rate_limits in ~/.local/state/claude-usage/snapshot-<sid>.json
+# (hooks never get them); this hook reads only the snapshot of its own session_id, so a session
+# without a statusline (headless, teammate) is never held. A denial tells the model to ask the
+# user; once per window and session (marker stopped-<sid>.txt), plus every call within $Hold
+# seconds of the session's last denial (calls sent together). The statusline removes the
+# feature's files older than 8 days. Every failure of its own is silent: exit 0, never 2. Keep
+# in sync with executable_usage-guard.sh (same logic, same text).
 $Level = 90
 $Hold = 5
 
@@ -25,11 +23,11 @@ function ConvertTo-Epoch([string]$s) {  # epoch s / ms / ISO 8601 -> epoch secon
 try {
     $in = [Console]::In.ReadToEnd() | ConvertFrom-Json
     if ("$($in.agent_id)") { exit 0 }  # a subagent's own call (a null or empty agent_id is the main session)
-    $sid = "$($in.session_id)" -replace '[^A-Za-z0-9_-]', ''
+    $sid = "$($in.session_id)" -creplace '[^A-Za-z0-9_-]', ''
     if (-not $sid) { exit 0 }
 
     $dir = Join-Path $HOME '.local/state/claude-usage'
-    $snap = Join-Path $dir 'snapshot.json'
+    $snap = Join-Path $dir "snapshot-$sid.json"
     $f = Get-Item -LiteralPath $snap -ErrorAction SilentlyContinue
     if (-not $f -or $f.LastWriteTimeUtc -lt [datetime]::UtcNow.AddMinutes(-30)) { exit 0 }
     $rl = [Text.Json.Nodes.JsonNode]::Parse([IO.File]::ReadAllText($snap))
@@ -62,7 +60,7 @@ try {
         $at = [DateTimeOffset]::FromUnixTimeSeconds($h.R).ToLocalTime().ToString('ddd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
         "the $name limit is at $($h.P)% (resets $at)"
     }
-    $reason = 'Usage guard: ' + ($parts -join ' and ') + ". Do not start new delegated work (subagents, workflows) yet. Ask the user now whether to continue; with no user to ask (a headless run), take the answer as no. If yes, repeat this call: it will go through, unless it comes within 5 seconds of this denial. If no: start nothing new, finish the step in hand, save a resume note in the project's memory (what was asked; what is done and how it was checked; what is in flight; the work not started, including this call; the next steps in order), tell the user where the note is, and stop."
+    $reason = 'Usage guard: ' + ($parts -join ' and ') + ". Do not start new delegated work (subagents, workflows) yet. Ask the user now whether to continue. If yes, repeat this call: it will go through, unless it comes within 5 seconds of this denial. If no: start nothing new, finish the step in hand, save a resume note in the project's memory (what was asked; what is done and how it was checked; what is in flight; the work not started, including this call; the next steps in order), tell the user where the note is, and stop."
     $ids = @($seen + $hot.Id | Sort-Object -Unique)
     # No marker, no denial: a stop that cannot be remembered would stop the session for good.
     [void][IO.Directory]::CreateDirectory($dir)

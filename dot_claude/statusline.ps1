@@ -77,18 +77,31 @@ if ($TRANSCRIPT -and (Test-Path -LiteralPath $TRANSCRIPT)) {
     if ($cr -gt 0 -and $denom -gt 0) { $CACHE_HIT = [int]($cr * 100 / $denom) }
 }
 
-# Leave the plan's rate_limits for the usage guard hook (dot_claude/hooks/usage-guard.*), which
-# the payload never reaches. Copied as it came: a JsonNode keeps numbers and ISO times
-# untouched, where ConvertFrom-Json would turn a time into a date. Never fails the render.
+# Leave this session's rate_limits for the usage guard hook (dot_claude/hooks/usage-guard.*), which
+# the payload never reaches: ~/.local/state/claude-usage/snapshot-<sid>.json, one file per session
+# (a session only knows the figures of its own last response). Copied as it came: a JsonNode keeps
+# numbers and ISO times untouched, where ConvertFrom-Json would turn a time into a date. Written
+# beside it and renamed over it, so the guard never reads half a file. No usable session_id, no
+# write. At a session's first write the feature's own files older than 8 days (top level of that
+# folder, names starting with snapshot or stopped-) are removed. Never fails the render.
 if ($J.rate_limits) {
     try {
         # Names of their own: PowerShell ignores case, so $dir would overwrite $DIR (the workspace).
-        $ugDir = Join-Path $HOME '.local/state/claude-usage'
-        $ugTmp = Join-Path $ugDir 'snapshot.json.tmp'
-        [void][IO.Directory]::CreateDirectory($ugDir)
-        # Written beside it, then renamed over it: the guard never reads half a file.
-        [IO.File]::WriteAllText($ugTmp, [Text.Json.Nodes.JsonNode]::Parse($raw)['rate_limits'].ToJsonString())
-        [IO.File]::Move($ugTmp, (Join-Path $ugDir 'snapshot.json'), $true)
+        $ugSid = "$($J.session_id)" -creplace '[^A-Za-z0-9_-]', ''
+        if ($ugSid -and $HOME) {
+            $ugDir = Join-Path $HOME '.local/state/claude-usage'
+            $ugFile = Join-Path $ugDir "snapshot-$ugSid.json"
+            [void][IO.Directory]::CreateDirectory($ugDir)
+            # No deletion when the folder is a link (junction, symlink): it would reach its target.
+            if (-not (Test-Path -LiteralPath $ugFile) -and
+                -not ((Get-Item -LiteralPath $ugDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                Get-ChildItem -LiteralPath $ugDir -File -ErrorAction SilentlyContinue |
+                    Where-Object { ($_.Name -clike 'snapshot*' -or $_.Name -clike 'stopped-*') -and $_.LastWriteTime -lt (Get-Date).AddDays(-8) } |
+                    Remove-Item -Force -ErrorAction SilentlyContinue
+            }
+            [IO.File]::WriteAllText("$ugFile.tmp", [Text.Json.Nodes.JsonNode]::Parse($raw)['rate_limits'].ToJsonString())
+            [IO.File]::Move("$ugFile.tmp", $ugFile, $true)
+        }
     } catch {}
 }
 

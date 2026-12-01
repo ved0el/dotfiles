@@ -190,20 +190,21 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 ## Usage guard
 - A `PreToolUse` hook (`Agent|Task|Workflow`) holds back NEW delegated work at 90% of the 5-hour or
   the weekly limit. Hooks get no usage figures; the statusline does (`rate_limits`) and leaves them,
-  unchanged, in `~/.local/state/claude-usage/snapshot.json` (written beside it, renamed in one step).
-  Twins `hooks/usage-guard.ps1` (Windows) and `hooks/executable_usage-guard.sh` (Unix): keep in sync.
-- It denies when a window of a fresh snapshot (written in the last 30 min) is at the level, its reset
-  is ahead, and this session was not stopped for that window yet (marker per session and reset time
-  in the same folder; both windows = one denial). The reason tells the model to ask the user: "yes" =
-  repeat the call, "no" = finish the step, save a resume note in memory, stop.
-- Calls sent together are all held: a call within 5 s of the session's last denial is denied too.
-- Silent otherwise, and never blocks on its own failure (no `jq` or one without `strflocaltime`, no
-  or unreadable snapshot, any error = exit 0). The Unix twin is POSIX `sh` (dash or bash), so its
-  command ends in `|| true`: a shell that cannot parse it exits 2, and exit 2 blocks the call.
-- Only this session's calls are held (a non-empty `agent_id` = a subagent, ignored): not what a script
-  starts by itself (headless sessions, another CLI); a headless session runs the guard too, has no
-  user to ask, takes the answer as no. One snapshot per OS user: other accounts' sessions overwrite it.
-- `tests/test_usage_guard.py` checks both twins and the wiring (an uncalled guard fails silently); CI runs it.
+  unchanged, in `~/.local/state/claude-usage/snapshot-<sid>.json` (beside it, then renamed), one file
+  per session: a session only knows its own last response's figures, so a shared file would be
+  overwritten by other accounts' or idle sessions. Twins `hooks/*usage-guard*`: keep in sync.
+- The guard reads only its own session's snapshot. It denies when a window of a fresh one (written in
+  the last 30 min) is at the level, its reset is ahead, and this session was not stopped for that
+  window yet (marker per session and reset time; both windows = one denial). The reason tells the
+  model to ask the user: "yes" = repeat the call, "no" = finish the step, save a resume note in
+  memory, stop. Hook and render come from the same message: it judges on the response before (after
+  a long idle, on old figures). Calls sent together are all held (5 s after a denial).
+- Silent otherwise; any failure of its own (or a `jq` without `strflocaltime`) = exit 0. The Unix
+  twin is POSIX `sh`, so its command ends in `|| true`: a shell that cannot parse it exits 2, which blocks.
+- A non-empty `agent_id` = a subagent, ignored. A session without a statusline (headless, teammate)
+  has no snapshot and is never held, nor is what a script starts by itself. A session's first write
+  removes the feature's files older than 8 days (top level of that folder, `snapshot*`, `stopped-*`).
+  `tests/test_usage_guard.py` checks both twins and the wiring (an uncalled guard fails silently).
 
 ## Operating model
 - **Where a rule goes.** Always-loaded rules (`~/.claude/CLAUDE.md`, capped at 94 lines) hold facts

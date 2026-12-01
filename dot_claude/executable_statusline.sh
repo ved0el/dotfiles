@@ -25,25 +25,33 @@ fi
 # One jq for every field (it runs on each refresh; a jq per field cost ~10ms each).
 # \x1f (unit separator) never occurs in these values and, unlike a tab, keeps empty fields.
 IFS=$'\x1f' read -r MODEL DIR AGENT WORKTREE EFFORT COST DUR_MS PCT_USED TRANSCRIPT \
-	RL5_PCT RL5_RESET RL7_PCT RL7_RESET RL_JSON < <(jq -r '[
+	RL5_PCT RL5_RESET RL7_PCT RL7_RESET SESSION_ID RL_JSON < <(jq -r '[
 	.model.display_name, (.workspace.current_dir // .cwd), .agent.name,
 	(.worktree.name // .workspace.git_worktree), .effort.level,
 	(.cost.total_cost_usd // 0), (.cost.total_duration_ms // 0),
 	(.context_window.used_percentage // 0), .transcript_path,
 	.rate_limits.five_hour.used_percentage, .rate_limits.five_hour.resets_at,
-	.rate_limits.seven_day.used_percentage, .rate_limits.seven_day.resets_at, .rate_limits
+	.rate_limits.seven_day.used_percentage, .rate_limits.seven_day.resets_at,
+	(.session_id // "" | tostring | gsub("[^A-Za-z0-9_-]"; "")), .rate_limits
 ] | map(if . == null then "" else tostring end) | join("\u001f")' 2>/dev/null <<<"$input")
 PCT_USED=${PCT_USED%%.*}
 RL_JSON=${RL_JSON%$'\r'} # a jq built for Windows ends its lines in CRLF
 
-# Leave the plan's rate_limits for the usage guard hook (dot_claude/hooks/*usage-guard*), which
-# the payload never reaches. The write prints nothing; `mv` is the one process it starts.
-if [ -n "$RL_JSON" ]; then
+# Leave this session's rate_limits for the usage guard hook (dot_claude/hooks/*usage-guard*), which
+# the payload never reaches: ~/.local/state/claude-usage/snapshot-<sid>.json, one file per session
+# (a session only knows the figures of its own last response); <sid> = session_id with every
+# character outside [A-Za-z0-9_-] removed (done in the jq call above), none left = no write.
+# Written beside it and renamed over it, so the guard never reads half a file; prints nothing.
+# At a session's first write the feature's own files older than 8 days (top level of that folder
+# only, names starting with snapshot or stopped-) are removed; no home folder = no deletion.
+if [ -n "$RL_JSON" ] && [ -n "$SESSION_ID" ] && [ -n "${HOME:-}" ]; then
 	_ud="$HOME/.local/state/claude-usage"
+	_sf="$_ud/snapshot-$SESSION_ID.json"
 	[ -d "$_ud" ] || mkdir -p "$_ud" 2>/dev/null
-	# Written beside it, then renamed over it: the guard never reads half a file.
-	{ printf '%s\n' "$RL_JSON" >"$_ud/snapshot.json.tmp"; } 2>/dev/null &&
-		mv -f "$_ud/snapshot.json.tmp" "$_ud/snapshot.json" 2>/dev/null
+	[ -e "$_sf" ] ||
+		find "$_ud" -maxdepth 1 -type f \( -name 'snapshot*' -o -name 'stopped-*' \) -mmin +11520 -delete 2>/dev/null
+	{ printf '%s\n' "$RL_JSON" >"$_sf.tmp"; } 2>/dev/null &&
+		mv -f "$_sf.tmp" "$_sf" 2>/dev/null
 fi
 
 # Logged-in Claude account — not in the statusline payload, so read it from the

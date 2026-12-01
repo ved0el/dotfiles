@@ -169,7 +169,7 @@ class Ctx:
         (h / "project").mkdir()
         return h
 
-    def run(self, kind, twin, home, stdin, path=None, attended="1", shell=None):
+    def run(self, kind, twin, home, stdin, path=None, attended="1", shell=None, nohome=False):
         """Run one twin (the Unix guard under `dash` when shell="dash"); return (exit code,
         stdout text). Raise Missing if the script is absent."""
         script = SRC / SCRIPTS[(kind, twin)]
@@ -188,9 +188,13 @@ class Ctx:
         if twin == "sh":
             path = sh_path(path)
         data = stdin if isinstance(stdin, bytes) else stdin.encode("utf-8")
+        env = child_env(home, path, attended)
+        if nohome:  # no home folder: every home variable empty
+            for k in ("HOME", "USERPROFILE") + (("HOMEDRIVE", "HOMEPATH") if os.name == "nt" else ()):
+                env[k] = ""
         try:
             r = subprocess.run(cmd, input=data, capture_output=True, cwd=home / "project",
-                               env=child_env(home, path, attended), timeout=TIMEOUT)
+                               env=env, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             return None, f"timed out after {TIMEOUT}s"
         return r.returncode, r.stdout.decode("utf-8", errors="replace")
@@ -198,10 +202,24 @@ class Ctx:
 
 # --- fixtures ---------------------------------------------------------------------------
 
-def statusline_input(home, rate_limits=None):
+def safe_sid(session):
+    """The file-name form of a session id: every character outside [A-Za-z0-9_-] removed."""
+    return re.sub(r"[^A-Za-z0-9_-]", "", session)
+
+
+def snap_path(home, session=None):
+    """The session's snapshot; session=None = the shared `snapshot.json` of the first version."""
+    return home / STATE / ("snapshot.json" if session is None else f"snapshot-{safe_sid(session)}.json")
+
+
+SL_SID = f"ugtest-{TOKEN}-sl"
+NO_SID = object()  # statusline_input(session=NO_SID): an input without session_id
+
+
+def statusline_input(home, rate_limits=None, session=SL_SID):
     proj = str(home / "project")
     j = {
-        "session_id": f"ugtest-{TOKEN}-sl",
+        "session_id": session,
         "hook_event_name": "Status",
         "cwd": proj,
         "model": {"id": "claude-opus-4-1", "display_name": "Opus"},
@@ -215,6 +233,8 @@ def statusline_input(home, rate_limits=None):
                            "remaining_percentage": 76.5},
         "exceeds_200k_tokens": False,
     }
+    if session is NO_SID:
+        del j["session_id"]
     if rate_limits is not None:
         j["rate_limits"] = rate_limits
     return json.dumps(j)
@@ -233,10 +253,10 @@ def reset_value(epoch, form="s"):
     return epoch
 
 
-def write_snapshot(home, five=None, seven=None, form="s", age_min=0, raw=None):
-    d = home / STATE
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / "snapshot.json"
+def write_snapshot(home, session, five=None, seven=None, form="s", age_min=0, raw=None):
+    """Write the snapshot of `session` (None = the shared `snapshot.json`)."""
+    f = snap_path(home, session)
+    f.parent.mkdir(parents=True, exist_ok=True)
     if raw is not None:
         f.write_bytes(raw)
     else:
@@ -263,6 +283,11 @@ def sid(name):
     return f"ugtest-{TOKEN}-{name}-{uuid.uuid4().hex[:6]}"
 
 
+def age_file(path, days):
+    t = time.time() - days * 86400
+    os.utime(path, (t, t))
+
+
 # --- assertions -------------------------------------------------------------------------
 
 WINDOW_RX = {
@@ -277,9 +302,6 @@ REASON_IDEAS = [
     ("do not start new delegated work",
      r"\b(not|n't|no|nothing)\b[^.\n]{0,80}?(delegat|sub-?agent|workflow)"),
     ("ask the user now", r"\bask\w*\b[^.\n]{0,80}?\buser"),
-    ("no user to ask (headless): the answer is no",
-     r"(\bno user|\bwithout (a|any) user|\bheadless|\bunattended|\bno one|\bnobody)[\s\S]{0,160}?"
-     r"(\bas|\bis|\bmeans|\bassume|\btreat\w*)\s+(it\s+as\s+)?(an?\s+)?[\"'‘“]?no\b", "headless"),
     ("yes = repeat the call", r"\byes\b[\s\S]{0,160}?\b(repeat|retry|re-?run|re-?issue|again)"),
     ("yes: a repeat within 5 seconds is still held",
      r"\b(within|inside|under|less than|before)\s+(5|five)[\s-]*(s|secs?|seconds?)\b", "5s"),
@@ -322,7 +344,7 @@ def expect_silent(res):
 
 def expect_deny(res, windows, need=()):
     """windows = [(key, pct, reset_epoch)]; need = the review's pieces to demand too ("weekday",
-    "headless", "5s"). Return None or what was wrong."""
+    "5s"). Return None or what was wrong."""
     rc, out = res
     if rc != 0:
         return f"exit {rc} (want 0 with a deny JSON); stdout: {out.strip()[:200]!r}"
@@ -371,7 +393,25 @@ def expect_deny(res, windows, need=()):
 
 # --- checks -----------------------------------------------------------------------------
 
+def snapshot_names(home):
+    """Names of the files in the state folder that start with `snapshot` (sorted)."""
+    d = home / STATE
+    return sorted(p.name for p in d.iterdir() if p.name.startswith("snapshot")) if d.is_dir() else []
+
+
+def read_json(f):
+    if not f.is_file():
+        return None, f"no snapshot at ~/{f.relative_to(f.parents[3]).as_posix()}"
+    try:
+        return json.loads(f.read_bytes().decode("utf-8-sig")), None
+    except ValueError:
+        return None, f"snapshot is not JSON: {f.read_bytes()[:200]!r}"
+
+
 def r1_checks(ctx, twin):
+    rl_any = {"five_hour": {"used_percentage": 33, "resets_at": minute(97)},
+              "seven_day": {"used_percentage": 21, "resets_at": minute(3 * 1440 + 41)}}
+
     def snapshot_written():
         h = ctx.home()
         rl = {"five_hour": {"used_percentage": R1_PCTS[0], "resets_at": minute(97)},
@@ -381,27 +421,118 @@ def r1_checks(ctx, twin):
             return f"exit {rc}, {len(out.strip().splitlines())} line(s) printed (want 0 and 3 lines)"
         if not all(s in out for s in ("Opus", "5h", "7d")):
             return f"the printed lines lack the model or a rate-limit segment: {out!r}"
-        f = h / STATE / "snapshot.json"
-        if not f.is_file():
-            return f"no snapshot at ~/{STATE.as_posix()}/snapshot.json"
-        try:
-            got = json.loads(f.read_bytes().decode("utf-8-sig"))
-        except ValueError:
-            return f"snapshot is not JSON: {f.read_bytes()[:200]!r}"
-        return None if got == rl else f"snapshot holds {got!r}, want {rl!r}"
+        got, err = read_json(snap_path(h, SL_SID))
+        return err or (None if got == rl else f"snapshot holds {got!r}, want {rl!r}")
+
+    def file_per_session():
+        h = ctx.home()
+        rc, _ = ctx.run("statusline", twin, h, statusline_input(h, rl_any))
+        want = [snap_path(h, SL_SID).name]
+        names = snapshot_names(h)
+        return None if rc == 0 and names == want else f"exit {rc}, state folder holds {names} (want exactly {want})"
+
+    def odd_session_id():
+        h = ctx.home()
+        odd = f"ug/te st:{TOKEN}.é-x_y"
+        rc, _ = ctx.run("statusline", twin, h, statusline_input(h, rl_any, session=odd))
+        want = [f"snapshot-ugtest{TOKEN}-x_y.json"]
+        names = snapshot_names(h)
+        if rc != 0 or names != want:
+            return f"session_id {odd!r}: exit {rc}, state folder holds {names} (want exactly {want})"
+        got, err = read_json(h / STATE / want[0])
+        return err or (None if got == rl_any else f"snapshot holds {got!r}, want {rl_any!r}")
+
+    def no_session_id():
+        for what, session in (("no session_id", NO_SID), ("a session_id empty once sanitized", "/:. é")):
+            h = ctx.home()
+            rc, _ = ctx.run("statusline", twin, h, statusline_input(h, rl_any, session=session))
+            names = snapshot_names(h)
+            if rc != 0 or names:
+                return f"{what}: exit {rc}, state folder holds {names} (want 0 and no snapshot)"
+        return None
+
+    def prune_setup(h):
+        """Old (8.5 days: "more than 8 days" to the hour, not to the whole day) and recent (7.5
+        days) files of other sessions, plus the fence: 9-day-old files and 30-day-old EMPTY
+        folders named like the feature's files, which must stay. Return (to go, to stay)."""
+        d = h / STATE
+        old, new = safe_sid(sid("old")), safe_sid(sid("recent"))
+        go = [d / f"snapshot-{old}.json", d / f"stopped-{old}.txt"]
+        recent = [d / f"snapshot-{new}.json", d / f"stopped-{new}.txt"]
+        fence = [d / f"notes-snapshot-stopped-{old}.txt",  # another name, however old
+                 d / f"snapshot-sub-{old}" / f"snapshot-{old}.json",  # in a subfolder (named like a snapshot)
+                 h / "project" / f"snapshot-{old}.json",  # the workspace folder the statusline runs in
+                 h / "project" / f"stopped-{old}.txt"]
+        empty_dirs = [d / f"snapshot-emptydir-{old}", d / f"stopped-emptydir-{old}"]  # never a folder
+        for f in go + recent + fence:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text('{"five_hour": {"used_percentage": 50, "resets_at": 1700000000}}\n', encoding="utf-8")
+        for p in empty_dirs:
+            p.mkdir()
+            age_file(p, 30)
+        for f in go:
+            age_file(f, 8.5)
+        for f in fence + [fence[1].parent]:
+            age_file(f, 9)
+        for f in recent:
+            age_file(f, 7.5)
+        return go, recent + fence + [fence[1].parent] + empty_dirs
+
+    def show(h, paths):
+        return [p.relative_to(h).as_posix() for p in paths]
+
+    def first_write_prunes():
+        h = ctx.home()
+        go, stay = prune_setup(h)
+        rc, _ = ctx.run("statusline", twin, h, statusline_input(h, rl_any))
+        if rc != 0 or not snap_path(h, SL_SID).is_file():
+            return f"exit {rc}; the session's own snapshot was not written"
+        left = [p for p in go if p.exists()]
+        lost = [p for p in stay if not p.exists()]
+        errs = ([f"still there (8.5 days old, want removed): {show(h, left)}"] if left else []) + \
+               ([f"removed (want kept): {show(h, lost)}"] if lost else [])
+        return "; ".join(errs) or None
+
+    def later_write_keeps():
+        h = ctx.home()
+        go, stay = prune_setup(h)
+        write_snapshot(h, SL_SID, (20, minute(60)))
+        rc, _ = ctx.run("statusline", twin, h, statusline_input(h, rl_any))
+        lost = [p for p in go + stay if not p.exists()]
+        if rc != 0:
+            return f"exit {rc}"
+        return f"removed although the session's snapshot was already there: {show(h, lost)}" if lost else None
+
+    def no_home():
+        h = ctx.home()
+        ws, x = h / "project", safe_sid(sid("nohome"))
+        planted = [ws / f"snapshot-{x}.json", ws / f"stopped-{x}.txt",
+                   ws / STATE / f"snapshot-{x}.json", ws / STATE / f"stopped-{x}.txt"]
+        for f in planted:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("{}\n", encoding="utf-8")
+            age_file(f, 30)
+        rc, out = ctx.run("statusline", twin, h, statusline_input(h, rl_any), nohome=True)
+        lines = len(out.strip().splitlines())
+        lost = [p for p in planted if not p.exists()]
+        new = [p for p in ws.rglob("snapshot*") if p not in planted]
+        errs = ([f"exit {rc}, {lines} line(s) printed (want 0 and 3 lines)"] if rc != 0 or lines != 3 else []) + \
+               ([f"removed (want kept): {show(h, lost)}"] if lost else []) + \
+               ([f"written under the workspace: {show(h, new)}"] if new else [])
+        return "; ".join(errs) or None
 
     def no_rl_no_write():
         h = ctx.home()
         rc, out = ctx.run("statusline", twin, h, statusline_input(h))
         if rc != 0 or len(out.strip().splitlines()) != 3:
             return f"exit {rc}, {len(out.strip().splitlines())} line(s) printed (want 0 and 3 lines)"
-        f = h / STATE / "snapshot.json"
-        return f"a snapshot was written: {f.read_bytes()[:200]!r}" if f.exists() else None
+        names = snapshot_names(h)
+        return f"a snapshot was written: {names}" if names else None
 
     def no_rl_keeps_existing():
         h = ctx.home()
         before = b'{"five_hour": {"used_percentage": 55, "resets_at": 1700000000}}\n'
-        f = write_snapshot(h, raw=before)
+        f = write_snapshot(h, SL_SID, raw=before)
         rc, out = ctx.run("statusline", twin, h, statusline_input(h))
         if rc != 0 or len(out.strip().splitlines()) != 3:
             return f"exit {rc}, {len(out.strip().splitlines())} line(s) printed (want 0 and 3 lines)"
@@ -430,7 +561,20 @@ def r1_checks(ctx, twin):
         return None if rc == 0 and not out.strip() else f"exit {rc}, output {out.strip()[:200]!r} (want 0, none)"
 
     return [
-        (f"R1.{twin}.snapshot-written", "a render with rate_limits writes them to the snapshot", snapshot_written),
+        (f"R1.{twin}.snapshot-written", "a render with rate_limits writes them to the session's snapshot",
+         snapshot_written),
+        (f"R1.{twin}.file-per-session", "the state folder gets snapshot-<sid>.json and no snapshot.json",
+         file_per_session),
+        (f"R1.{twin}.odd-session-id", "an odd session_id is written under its sanitized name", odd_session_id),
+        (f"R1.{twin}.no-session-id", "no session_id, or one empty once sanitized: no write", no_session_id),
+        (f"R1.{twin}.first-write-prunes", "first write: other sessions' 8.5-day-old snapshot and marker go; "
+         "7.5-day-old ones, the fenced files and empty feature-named folders stay", first_write_prunes),
+        (f"R1.{twin}.later-write-keeps", "the session's snapshot already there: nothing is removed",
+         later_write_keeps),
+    ] + ([
+        (f"R1.{twin}.no-home", "home variables empty: old feature-named files in the workspace (and its "
+         ".local/state/claude-usage) stay, nothing written, three lines printed", no_home),
+    ] if twin == "ps1" or os.name != "nt" else []) + [  # Git's MSYS turns an empty HOME into "<cwd>/="
         (f"R1.{twin}.no-rate-limits-no-write", "a render without rate_limits writes no snapshot", no_rl_no_write),
         (f"R1.{twin}.no-rate-limits-keeps-existing", "a render without rate_limits leaves the snapshot byte-identical",
          no_rl_keeps_existing),
@@ -449,25 +593,26 @@ def r2_checks(ctx, twin, shell=None):
 
     def deny_case(five=None, seven=None, tool="Agent", form="s", extra=None, need=()):
         def f():
-            h = ctx.home()
-            write_snapshot(h, five, seven, form=form)
+            h, s = ctx.home(), sid("d")
+            write_snapshot(h, s, five, seven, form=form)
             want = [(k, w[0], w[1]) for k, w in (("five_hour", five), ("seven_day", seven)) if w and w[0] >= 90]
-            return expect_deny(guard(h, hook_input(h, sid("d"), tool, **(extra or {}))), want, need)
+            return expect_deny(guard(h, hook_input(h, s, tool, **(extra or {}))), want, need)
         return f
 
     def silent_case(setup, stdin_fn=None, path=None):
+        """setup(h, s) prepares the home for session s; stdin_fn(h, s) gives the hook input."""
         def f():
-            h = ctx.home()
-            setup(h)
-            stdin = stdin_fn(h) if stdin_fn else hook_input(h, sid("s"))
+            h, s = ctx.home(), sid("s")
+            setup(h, s)
+            stdin = stdin_fn(h, s) if stdin_fn else hook_input(h, s)
             return expect_silent(guard(h, stdin, path))
         return f
 
     def repeat_silent():
         h = ctx.home()
         five = (92, minute(137))
-        write_snapshot(h, five, (20, minute(4000)))
         s = sid("r")
+        write_snapshot(h, s, five, (20, minute(4000)))
         err = expect_deny(guard(h, hook_input(h, s)), [("five_hour", *five)])
         if err:
             return f"first call: {err}"
@@ -478,8 +623,8 @@ def r2_checks(ctx, twin, shell=None):
     def both_once():
         h = ctx.home()
         five, seven = (93, minute(151)), (96, minute(2 * 1440 + 23))
-        write_snapshot(h, five, seven)
         s = sid("b")
+        write_snapshot(h, s, five, seven)
         err = expect_deny(guard(h, hook_input(h, s)), [("five_hour", *five), ("seven_day", *seven)])
         if err:
             return f"first call: {err}"
@@ -490,8 +635,9 @@ def r2_checks(ctx, twin, shell=None):
     def second_session():
         h = ctx.home()
         five = (91, minute(121))
-        write_snapshot(h, five, (30, minute(5000)))
         s1, s2 = sid("a"), sid("b")
+        for s in (s1, s2):  # each session sees the same figures in its own snapshot
+            write_snapshot(h, s, five, (30, minute(5000)))
         for step, s, want in (("session 1", s1, "deny"),
                               (f"session 1 repeated ({WAIT}s after its denial)", s1, "silent"),
                               ("session 2", s2, "deny")):
@@ -507,7 +653,7 @@ def r2_checks(ctx, twin, shell=None):
         h = ctx.home()
         s = sid("c")
         first, second = (94, minute(77)), (91, minute(77 + 300))
-        write_snapshot(h, first, (30, minute(5000)))
+        write_snapshot(h, s, first, (30, minute(5000)))
         err = expect_deny(guard(h, hook_input(h, s)), [("five_hour", *first)])
         if err:
             return f"first call: {err}"
@@ -515,18 +661,32 @@ def r2_checks(ctx, twin, shell=None):
         err = expect_silent(guard(h, hook_input(h, s)))
         if err:
             return f"repeated call ({WAIT}s after the denial): {err}"
-        write_snapshot(h, second, (30, minute(5000)))
+        write_snapshot(h, s, second, (30, minute(5000)))
         err = expect_deny(guard(h, hook_input(h, s)), [("five_hour", *second)])
         return f"after the reset time changed: {err}" if err else None
 
-    hot = lambda h: write_snapshot(h, (95, minute(140)), (95, minute(3000)))  # noqa: E731
+    hot = lambda h, s: write_snapshot(h, s, (95, minute(140)), (95, minute(3000)))  # noqa: E731
+    cool = lambda h, s: write_snapshot(h, s, (40, minute(140)), (40, minute(3000)))  # noqa: E731
     week = minute(4 * 1440 + 13)
+
+    def other_hot():
+        h, s = ctx.home(), sid("me")
+        cool(h, s)
+        hot(h, sid("other"))
+        return expect_silent(guard(h, hook_input(h, s)))
+
+    def own_hot_other_cool():
+        h, s = ctx.home(), sid("me")
+        five = (95, minute(139))
+        write_snapshot(h, s, five, (40, week))
+        cool(h, sid("other"))
+        return expect_deny(guard(h, hook_input(h, s)), [("five_hour", *five)])
 
     def burst_held():
         h = ctx.home()
         five = (95, minute(143))
-        write_snapshot(h, five, (40, week))
         s = sid("burst")
+        write_snapshot(h, s, five, (40, week))
         for i in (1, 2, 3):
             err = expect_deny(guard(h, hook_input(h, s)), [("five_hour", *five)])
             if err:
@@ -538,8 +698,8 @@ def r2_checks(ctx, twin, shell=None):
     def window_restarts():
         h = ctx.home()
         five = (95, minute(147))
-        write_snapshot(h, five, (40, week))
         s = sid("win")
+        write_snapshot(h, s, five, (40, week))
         err = expect_deny(guard(h, hook_input(h, s)), [("five_hour", *five)])
         if err:
             return f"first call: {err}"
@@ -557,7 +717,13 @@ def r2_checks(ctx, twin, shell=None):
 
     checks = [
         (f"R2.{label}.fresh-89", "89% in both windows: silent", silent_case(
-            lambda h: write_snapshot(h, (89, minute(130)), (89, week)))),
+            lambda h, s: write_snapshot(h, s, (89, minute(130)), (89, week)))),
+        (f"R2.{label}.isolated-other-hot", "this session cool, another session's snapshot at 95%: silent",
+         other_hot),
+        (f"R2.{label}.isolated-own-hot", "this session at 95%, another session's snapshot cool: deny",
+         own_hot_other_cool),
+        (f"R2.{label}.isolated-shared-ignored", "a hot snapshot.json without session id and no snapshot of "
+         "its own: silent", silent_case(lambda h, s: hot(h, None))),
         (f"R2.{label}.fresh-90", "90% in the 5-hour window: deny", deny_case((90, minute(130)), (40, week))),
         (f"R2.{label}.fresh-95", "95% in the 5-hour window: deny", deny_case((95, minute(130)), (40, week))),
         (f"R2.{label}.weekly-90", "90% in the weekly window alone: deny", deny_case((50, minute(130)), (90, week))),
@@ -569,35 +735,34 @@ def r2_checks(ctx, twin, shell=None):
         (f"R2.{label}.burst-held", f"three calls back to back: all denied; {WAIT}s later: silent", burst_held),
         (f"R2.{label}.window-restarts", f"calls {GAP}s apart stay denied past 5s after the first denial "
          f"(each denial restarts the 5s); {WAIT}s after the last: silent", window_restarts),
-        (f"R2.{label}.silent-no-snapshot", "no snapshot: silent", silent_case(lambda h: None)),
+        (f"R2.{label}.silent-no-snapshot", "no snapshot: silent", silent_case(lambda h, s: None)),
         (f"R2.{label}.silent-not-json", "a snapshot that is not JSON: silent",
-         silent_case(lambda h: write_snapshot(h, raw=b"{not json"))),
+         silent_case(lambda h, s: write_snapshot(h, s, raw=b"{not json"))),
         (f"R2.{label}.silent-stale", "a 95% snapshot older than 30 minutes: silent",
-         silent_case(lambda h: write_snapshot(h, (95, minute(140)), (95, week), age_min=40))),
+         silent_case(lambda h, s: write_snapshot(h, s, (95, minute(140)), (95, week), age_min=40))),
         (f"R2.{label}.silent-subagent", "a call carrying agent_id: silent", silent_case(
-            hot, lambda h: hook_input(h, sid("sub"), agent_id="a1b2c3", agent_type="general-purpose"))),
+            hot, lambda h, s: hook_input(h, s, agent_id="a1b2c3", agent_type="general-purpose"))),
         (f"R2.{label}.agent-id-null", "agent_id null is the main session: deny",
          deny_case((95, minute(130)), (40, week), extra={"agent_id": None})),
         (f"R2.{label}.agent-id-empty", "agent_id empty is the main session: deny",
          deny_case((95, minute(130)), (40, week), extra={"agent_id": ""})),
         (f"R2.{label}.reason-weekday", "both windows: each reset named as weekday and time ('Thu 14:50')",
          deny_case((96, minute(131)), (92, week), need=("weekday",))),
-        (f"R2.{label}.reason-headless", "after 'ask the user': with no user to ask, the answer is no",
-         deny_case((95, minute(130)), (40, week), need=("headless",))),
         (f"R2.{label}.reason-repeat-5s", "in the 'if yes' part: a repeat within 5 seconds is still held",
          deny_case((95, minute(130)), (40, week), need=("5s",))),
         (f"R2.{label}.tool-Workflow", "tool Workflow behaves like Agent", deny_case((95, minute(130)), (40, week),
                                                                                   tool="Workflow")),
         (f"R2.{label}.tool-Task", "tool Task behaves like Agent", deny_case((95, minute(130)), (40, week), tool="Task")),
-        (f"R2.{label}.never-2-empty-stdin", "empty stdin: exit 0, silent", silent_case(hot, lambda h: b"")),
+        (f"R2.{label}.never-2-empty-stdin", "empty stdin: exit 0, silent", silent_case(hot, lambda h, s: b"")),
         (f"R2.{label}.never-2-garbage-stdin", "stdin that is not JSON: exit 0, silent",
-         silent_case(hot, lambda h: b"\x00not json {{")),
+         silent_case(hot, lambda h, s: b"\x00not json {{")),
     ]
     for form in ("s", "ms", "iso"):
         checks.append((f"R2.{label}.resets-at-{form}", f"resets_at as {form}: deny with its local time",
                        deny_case((95, minute(133)), (40, week), form=form)))
         checks.append((f"R2.{label}.silent-reset-passed-{form}", f"95% whose reset ({form}) has passed: silent",
-                       silent_case(lambda h, form=form: write_snapshot(h, (95, minute(-61)), (40, week), form=form))))
+                       silent_case(lambda h, s, form=form: write_snapshot(h, s, (95, minute(-61)), (40, week),
+                                                                          form=form))))
     if twin == "sh":
         checks.append((f"R2.{label}.silent-no-jq", "jq missing from PATH: silent",
                        silent_case(hot, path=ctx.nojq_path)))
@@ -678,8 +843,11 @@ def real_home_check():
     for f in d.rglob("*"):
         if TOKEN in f.name:
             return f"written under the real home: {f}"
-        if f.is_file() and f.stat().st_size < 1_000_000 and any(m in f.read_bytes() for m in marks):
-            return f"test data found under the real home: {f}"
+        try:
+            if f.is_file() and f.stat().st_size < 1_000_000 and any(m in f.read_bytes() for m in marks):
+                return f"test data found under the real home: {f}"
+        except OSError:
+            continue  # live sessions replace their snapshots while this reads
     return None
 
 
