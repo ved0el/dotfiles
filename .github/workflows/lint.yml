@@ -1,6 +1,6 @@
 name: lint
 
-# Every push to main and every PR: ~5s, no package installs. The heavy fresh-install test is
+# Every push to main and every PR: no package installs. The heavy fresh-install test is
 # e2e.yml, which only runs when something that affects installation changes.
 on:
   push:
@@ -44,3 +44,5 @@ jobs:
           python3 -I .claude/hooks/never_rules.py --scan
       - name: Sensitive-terms git hooks selftest
         run: python3 dot_config/git/hooks/sensitive_terms.py --selftest
+      - name: Usage guard (both twins of the hook and the statusline snapshot, and the wiring)
+        run: python3 -I tests/test_usage_guard.py

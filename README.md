@@ -91,6 +91,8 @@ chezmoi cd                   # open the source repo to commit/push
 
 Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `...` / `....`, `lsal` (`ls -al`), `mkcd`, `reload`, `path`, `e` (editor), git `g` `gs` `gl` `gp` `gsw` `glg`, `cat` → bat without line numbers (plain text when piped), `top` → btm, `clc` / `clr` (claude --continue / --resume), `bp` (browser profile, below) — same on zsh and pwsh (+ `which` on pwsh).
 
+- **Usage guard:** at 90% of the 5-hour or the weekly plan limit, Claude is stopped before it starts
+  new subagents or workflows and asks you whether to continue; if not, it saves a resume note first.
 - **Add a package:** CLI tools go in `dot_config/mise/conf.d/tools.toml.tmpl` (all OSes).
   OS packages go in `run_onchange_after_10-install-packages.{sh,ps1}.tmpl`.
 - **Machine-local tools:** `mise use -g <tool>` writes to `~/.config/mise/config.toml`, which

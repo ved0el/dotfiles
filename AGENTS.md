@@ -52,7 +52,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `dot_config/powershell/profile.ps1`, `dot_config/starship.toml` | Windows shell |
 | `dot_config/mise/conf.d/*.toml` | tools/runtimes, all OSes |
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
-| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), statuslines, `nvd-rules-review` skill + reminder hook |
+| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), statuslines, `nvd-rules-review` skill + reminder hook, usage-guard hook (`dot_claude/AGENTS.md`) |
 | `dot_local/bin/` | helper scripts (Unix) |
 | `tests/` | behavioural test of the working rules (`rules_eval.py`; repo-only, chezmoi-ignored) |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
@@ -203,7 +203,7 @@ tools, gotchas), and the nested `AGENTS.md` beside what changed (`dot_claude/`,
 `dot_config/{powershell,komorebi,yasb,mise,git}/`, `dot_agent-browser/`, `.chezmoitemplates/`, `.github/`).
 Run `python -I .claude/hooks/never_rules.py --selftest && python -I .claude/hooks/never_rules.py --scan`
 (CI `lint` does). A change to `dot_claude/CLAUDE.md` runs `python -I tests/rules_eval.py` first
-(needs a signed-in `claude`, a few minutes, not in CI).
+(needs a signed-in `claude` and starts real sessions; not in CI).
 
 Where a rule goes: root = repo-wide conventions + one-line pointers; a tool with 3+ rules gets a
 nested `AGENTS.md` beside its files. One rule, one place — link, never duplicate. AGENTS files are

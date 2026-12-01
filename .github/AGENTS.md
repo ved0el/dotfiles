@@ -4,9 +4,10 @@ Scoped to `.github/workflows/*` and the root `renovate.json`. The "why" behind e
 its commit (`git log -S`).
 
 ## Workflows
-- **`lint.yml`** (~5s, every push/PR, skips `*.md`-only): renders every `run_onchange_after_*`
+- **`lint.yml`** (every push/PR, skips `*.md`-only): renders every `run_onchange_after_*`
   script, `apply --dry-run`, NEVER-rules `--selftest` + `--scan` (run as `python3 -I`, isolated mode), the sensitive-terms git hooks
-  `--selftest` (`dot_config/git/AGENTS.md`). `--scan` renders the Claude settings with chezmoi, so
+  `--selftest` (`dot_config/git/AGENTS.md`), `tests/test_usage_guard.py` (both usage-guard twins and
+  their wiring; needs `pwsh`, `sh`, `bash`, `jq`, chezmoi; `dot_claude/AGENTS.md` -> Usage guard). `--scan` renders the Claude settings with chezmoi, so
   the install step pins its version (`-t vX.Y.Z`; bump it together with a render check).
 - **`e2e.yml`**: real `chezmoi init --apply` on ubuntu x64, ubuntu arm64 (the Raspberry Pi's
   only check for missing linux-arm64 assets), macOS and Windows. **Path-filtered** to what changes

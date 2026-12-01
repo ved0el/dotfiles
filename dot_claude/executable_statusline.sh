@@ -25,15 +25,26 @@ fi
 # One jq for every field (it runs on each refresh; a jq per field cost ~10ms each).
 # \x1f (unit separator) never occurs in these values and, unlike a tab, keeps empty fields.
 IFS=$'\x1f' read -r MODEL DIR AGENT WORKTREE EFFORT COST DUR_MS PCT_USED TRANSCRIPT \
-	RL5_PCT RL5_RESET RL7_PCT RL7_RESET < <(jq -r '[
+	RL5_PCT RL5_RESET RL7_PCT RL7_RESET RL_JSON < <(jq -r '[
 	.model.display_name, (.workspace.current_dir // .cwd), .agent.name,
 	(.worktree.name // .workspace.git_worktree), .effort.level,
 	(.cost.total_cost_usd // 0), (.cost.total_duration_ms // 0),
 	(.context_window.used_percentage // 0), .transcript_path,
 	.rate_limits.five_hour.used_percentage, .rate_limits.five_hour.resets_at,
-	.rate_limits.seven_day.used_percentage, .rate_limits.seven_day.resets_at
+	.rate_limits.seven_day.used_percentage, .rate_limits.seven_day.resets_at, .rate_limits
 ] | map(if . == null then "" else tostring end) | join("\u001f")' 2>/dev/null <<<"$input")
 PCT_USED=${PCT_USED%%.*}
+RL_JSON=${RL_JSON%$'\r'} # a jq built for Windows ends its lines in CRLF
+
+# Leave the plan's rate_limits for the usage guard hook (dot_claude/hooks/*usage-guard*), which
+# the payload never reaches. The write prints nothing; `mv` is the one process it starts.
+if [ -n "$RL_JSON" ]; then
+	_ud="$HOME/.local/state/claude-usage"
+	[ -d "$_ud" ] || mkdir -p "$_ud" 2>/dev/null
+	# Written beside it, then renamed over it: the guard never reads half a file.
+	{ printf '%s\n' "$RL_JSON" >"$_ud/snapshot.json.tmp"; } 2>/dev/null &&
+		mv -f "$_ud/snapshot.json.tmp" "$_ud/snapshot.json" 2>/dev/null
+fi
 
 # Logged-in Claude account — not in the statusline payload, so read it from the
 # CLI config (~/.claude.json → .oauthAccount.emailAddress). jq parses it in ~15ms.

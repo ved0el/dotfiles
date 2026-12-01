@@ -259,6 +259,16 @@
             "command": "rtk hook claude"
           }
         ]
+      },
+      {
+        "matcher": "Agent|Task|Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{ if eq .chezmoi.os "windows" }}pwsh -NoLogo -NoProfile -File \"{{ .chezmoi.homeDir }}/.claude/hooks/usage-guard.ps1\"{{ else }}sh $HOME/.claude/hooks/usage-guard.sh || true{{ end }}",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [

@@ -77,6 +77,21 @@ if ($TRANSCRIPT -and (Test-Path -LiteralPath $TRANSCRIPT)) {
     if ($cr -gt 0 -and $denom -gt 0) { $CACHE_HIT = [int]($cr * 100 / $denom) }
 }
 
+# Leave the plan's rate_limits for the usage guard hook (dot_claude/hooks/usage-guard.*), which
+# the payload never reaches. Copied as it came: a JsonNode keeps numbers and ISO times
+# untouched, where ConvertFrom-Json would turn a time into a date. Never fails the render.
+if ($J.rate_limits) {
+    try {
+        # Names of their own: PowerShell ignores case, so $dir would overwrite $DIR (the workspace).
+        $ugDir = Join-Path $HOME '.local/state/claude-usage'
+        $ugTmp = Join-Path $ugDir 'snapshot.json.tmp'
+        [void][IO.Directory]::CreateDirectory($ugDir)
+        # Written beside it, then renamed over it: the guard never reads half a file.
+        [IO.File]::WriteAllText($ugTmp, [Text.Json.Nodes.JsonNode]::Parse($raw)['rate_limits'].ToJsonString())
+        [IO.File]::Move($ugTmp, (Join-Path $ugDir 'snapshot.json'), $true)
+    } catch {}
+}
+
 $RL5_PCT = $J.rate_limits.five_hour.used_percentage
 $RL5_RST = $J.rate_limits.five_hour.resets_at
 $RL7_PCT = $J.rate_limits.seven_day.used_percentage
