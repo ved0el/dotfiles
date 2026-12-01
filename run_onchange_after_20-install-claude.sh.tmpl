@@ -99,13 +99,16 @@ if [ -e "$HOME/.claude/skills/brandkit" ] || [ -e "$HOME/.claude/skills/humanize
 fi
 
 {{ if index $settings.enabledPlugins "agentmemory@agentmemory" -}}
-# agentmemory's server (the agentmemory plugin's hooks + MCP talk to it; mise tool in develop.toml)
+# agentmemory's server (the agentmemory plugin's hooks + MCP talk to it; mise tool in develop.toml.tmpl)
 # at login, ONLY while the plugin is enabled in the template (otherwise the unit is stopped, disabled
 # and removed below): a systemd user unit (Linux) / LaunchAgent (macOS). It detaches its engine and exits,
 # so oneshot + RemainAfterExit / AbandonProcessGroup keep the engine alive; CI=1 keeps a first
 # run's onboarding non-interactive. mise's absolute path: neither gets shell activation.
 # Rewritten + (re)loaded only when the unit's content changes; loading also starts it now.
 # --port: this account's own port (.chezmoitemplates/agentmemory-port), so users don't collide.
+# The unit STOPS the server before it starts it (the stop's result is ignored): after a mise upgrade a
+# bare start only attaches to the old daemon, which runs from the old version folder mise prunes a day
+# later. Every stop names --port: without it the stop targets 3111, is refused and does nothing.
 _mise=$(command -v mise || true)
 {{- if eq .chezmoi.os "darwin" }}
 _unit="$HOME/Library/LaunchAgents/local.agentmemory.plist"
@@ -115,7 +118,7 @@ _want=$(cat <<UNIT
 <plist version="1.0"><dict>
   <key>Label</key><string>local.agentmemory</string>
   <key>ProgramArguments</key><array>
-    <string>$_mise</string><string>--cd</string><string>$HOME</string><string>exec</string><string>--</string><string>agentmemory</string><string>--port</string><string>{{ includeTemplate "agentmemory-port" . }}</string>
+    <string>/bin/sh</string><string>-c</string><string>"$_mise" --cd "$HOME" exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }}; "$_mise" --cd "$HOME" exec -- agentmemory --port {{ includeTemplate "agentmemory-port" . }}</string>
   </array>
   <key>EnvironmentVariables</key><dict><key>CI</key><string>1</string></dict>
   <key>WorkingDirectory</key><string>$HOME</string>
@@ -129,7 +132,7 @@ if [ -z "$_mise" ]; then
 elif [ "$(cat "$_unit" 2>/dev/null)" != "$_want" ]; then
   { mkdir -p "${_unit%/*}" && printf '%s\n' "$_want" > "$_unit" && \
     { launchctl bootout "gui/$(id -u)/local.agentmemory" 2>/dev/null || true; } && \
-    { "$_mise" --cd "$HOME" exec -- agentmemory stop >/dev/null 2>&1 || true; } && \
+    { "$_mise" --cd "$HOME" exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }} >/dev/null 2>&1 || true; } && \
     launchctl bootstrap "gui/$(id -u)" "$_unit"; } || fail "[agentmemory] LaunchAgent failed"
 fi
 {{- else }}
@@ -143,8 +146,9 @@ Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=%h
 Environment=CI=1
+ExecStartPre=-$_mise --cd %h exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }}
 ExecStart=$_mise --cd %h exec -- agentmemory --port {{ includeTemplate "agentmemory-port" . }}
-ExecStop=$_mise --cd %h exec -- agentmemory stop
+ExecStop=$_mise --cd %h exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }}
 
 [Install]
 WantedBy=default.target
@@ -168,7 +172,7 @@ _mise=$(command -v mise || true)
 {{- if eq .chezmoi.os "darwin" }}
 _unit="$HOME/Library/LaunchAgents/local.agentmemory.plist"
 if [ -e "$_unit" ]; then
-  { launchctl bootout "gui/$(id -u)/local.agentmemory" 2>/dev/null || true; } &&     { [ -z "$_mise" ] || "$_mise" --cd "$HOME" exec -- agentmemory stop >/dev/null 2>&1 || true; } &&     rm -f "$_unit" || fail "[agentmemory] LaunchAgent removal failed"
+  { launchctl bootout "gui/$(id -u)/local.agentmemory" 2>/dev/null || true; } &&     { [ -z "$_mise" ] || "$_mise" --cd "$HOME" exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }} >/dev/null 2>&1 || true; } &&     rm -f "$_unit" || fail "[agentmemory] LaunchAgent removal failed"
 fi
 {{- else }}
 _unit="$HOME/.config/systemd/user/agentmemory.service"

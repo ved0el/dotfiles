@@ -76,7 +76,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 
 ## Tools
 - **mise is the main manager — one tool list for every OS.** Every cross-platform CLI tool and
-  runtime goes there (`conf.d/tools.toml.tmpl`, `develop.toml`); a cross-platform tool that only
+  runtime goes there (`conf.d/tools.toml.tmpl`, `develop.toml.tmpl`); a cross-platform tool that only
   needs a different BACKEND on Windows goes in `windows.toml` (`eza` is `aqua:` there; registry
   default is cargo). Prefer prebuilt backends (`aqua:`/`github:`); the prefix goes in the KEY.
 - **Which manager:** cross-platform CLI/runtime → mise; Windows-only CLI, font, WM, terminal →

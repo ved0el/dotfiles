@@ -279,7 +279,7 @@
   },
   "enabledPlugins": {
 {{- if .dev_runtimes }}
-    "agentmemory@agentmemory": false,
+    "agentmemory@agentmemory": true,
     "typescript-lsp@claude-plugins-official": true,
 {{- end }}
     "impeccable@impeccable": true,
@@ -321,18 +321,26 @@
     }
   },
   "skillOverrides": {
+    "chief-of-staff": "off",
     "code-review": "off",
     "diagnosing-bugs": "off",
     "domain-modeling": "off",
     "git-guardrails-claude-code": "off",
+    "loop-me": "off",
     "migrate-to-shoehorn": "off",
     "prototype": "off",
     "research": "off",
     "scaffold-exercises": "off",
     "setup-pre-commit": "off",
     "tdd": "off",
+    "teach": "off",
+    "to-questionnaire": "off",
+    "wait-what": "off",
     "wizard": "off",
-    "writing-for-agents": "off"
+    "writing-beats": "off",
+    "writing-for-agents": "off",
+    "writing-fragments": "off",
+    "writing-shape": "off"
   },
   "attribution": {
     "commit": "",

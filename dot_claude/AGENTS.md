@@ -124,30 +124,41 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   install stays, and so does its marketplace); `claude plugin uninstall` also deletes that plugin's own data
   folder under `~/.claude/plugins/data/`.
 - **Memory = agentmemory** (`agentmemory@agentmemory`, `dev_runtimes` only: its hooks + MCP bridge run
-  `node`). **Plugin OFF for now (`false`)**: it hooked every tool call and had
-  distilled nothing after 65 sessions; Claude's own memory covers the job. The
-  server is registered only while the template says `true` (while `false`, part 2 stops and removes an
-  existing logon task / systemd unit / LaunchAgent); `true` turns the plugin and the server back on. It replaced claude-mem (part 2 uninstalls `claude-mem@thedotmack` once; `~/.claude-mem/`
+  `node`). The plugin is on (`true`) and runs without an LLM key: capture and search only, no
+  compression or summaries. A box that wants compression sets a provider itself in
+  `~/.agentmemory/.env`, never in the template. The server is registered only while the template
+  says `true` (with `false`, part 2 stops and removes an existing logon task / systemd unit /
+  LaunchAgent). It replaced claude-mem (part 2 uninstalls `claude-mem@thedotmack` once; `~/.claude-mem/`
   data is left alone). Two halves:
   - the **plugin** (hooks, MCP, skills) — marketplace install; `userConfig` URL/secret stay empty
     for the local server;
-  - the **server** — mise `npm:@agentmemory/agentmemory` (`develop.toml`, trust check excluded:
+  - the **server** — mise `npm:@agentmemory/agentmemory` (`develop.toml.tmpl`, trust check excluded:
     0.9.32+ lost npm provenance), started at login by part 2 (Windows logon task `agentmemory`,
     Linux systemd user unit, macOS LaunchAgent `local.agentmemory`). It detaches and exits, so
     one-shot units. With the server down, hooks spool to disk and recall is empty.
+  - **Every stop names `--port`; every start stops first.** After a mise upgrade a bare start only
+    attaches to the old daemon, which keeps serving from the old version folder that mise prunes a
+    day later (hooks then miss files). A stop without `--port` targets 3111, is refused and does
+    nothing. So each unit runs `stop --port <port>` (its result ignored: Windows `;`, systemd
+    `ExecStartPre=-`, macOS `sh -c`), then the start. The tool's mise `postinstall` (one command
+    per OS, hence the `.tmpl`) restarts a running server from the new version itself, because a
+    process outside the hook still resolves the old version until mise has finished; `stop` exits 0
+    whether or not anything runs, so it first asks `curl` for the server's `livez`, and with no
+    answer it calls no `agentmemory`. It never exits non-zero (mise would fail the install).
   - **One port per account** (`.chezmoitemplates/agentmemory-port`, from the uid / Windows RID):
     the default 3111 is machine-wide, so on a shared box another user's server holds it. The
     server units start with `--port` (NOT `--instance`: that moves the data dir) and the managed
     `env.AGENTMEMORY_URL` points the plugin's hooks + MCP at it. Data + secret are per-account
-    already (`~/.agentmemory`, app-data dir). Changing the port stops the old server first.
+    already (`~/.agentmemory`, app-data dir). A stop for another port is refused, so a server left on an old port is stopped by hand.
   - **NEVER `agentmemory connect claude-code`** (hook-enforced): the plugin already wires hooks +
     MCP; connect adds a second copy to settings.json / `~/.claude.json`. Same for a hand-added
     user-scope `agentmemory` MCP — remove it (`claude mcp remove -s user agentmemory`).
   - Diagnose: `agentmemory status --port <port>` / `doctor`; viewer = port + 2. Updating the
-    server is the user's (`agentmemory upgrade` after a backup), never the bootstrap.
+    server is mise's (`mise up`), never the bootstrap. NEVER
+    `agentmemory upgrade` or `doctor --all` in a script: they prompt and open an editor.
 
 - **LSP plugins:** `typescript-lsp` (dev_runtimes) needs its server on PATH: mise
-  `npm:typescript-language-server` + `npm:typescript` (`develop.toml`). `csharp-lsp` is
+  `npm:typescript-language-server` + `npm:typescript` (`develop.toml.tmpl`). `csharp-lsp` is
   machine-local, not curated: csharp-ls installs through a .NET SDK, and `lookPath "dotnet"` also
   finds runtime-only boxes. On a C# box: `mise use -g dotnet@10 dotnet:csharp-ls@0.28.0` (0.29.0's
   package lacks `DotnetToolSettings.xml`) and `claude plugin install csharp-lsp@claude-plugins-official`.
@@ -167,7 +178,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - npx is mise's node, so skills are part of the **`dev_runtimes` profile** (template-gated in both
   part 2s); on Unix the step tries PATH → `mise exec` → warn, on Windows a failure fails part 2.
   `~/.claude/skills/` is not chezmoi-managed, except `nvd-rules-review/` (`dot_claude/skills/`, below).
-- `skillOverrides` turns off unused `mattpocock/skills` entries. A repo whose skills would ALL be
+- `skillOverrides` turns off unused `mattpocock/skills` entries: Matt's set is limited to
+  development skills (plugin skills are not affected by it). A repo whose skills would ALL be
   off is dropped instead (humanizer, find-skills, taste-skill; part 2 has a one-shot
   `skills remove` for them).
 - Update skills by hand: `npx -y skills update -g -y`. Remove a skill with `skills remove -g`, never `rm`

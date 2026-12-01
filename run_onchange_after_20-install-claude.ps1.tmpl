@@ -122,10 +122,13 @@ if ((Test-Path (Join-Path $HOME '.claude\skills\brandkit')) -or (Test-Path (Join
 }
 
 {{ if index $settings.enabledPlugins "agentmemory@agentmemory" -}}
-# agentmemory's server (the agentmemory plugin's hooks + MCP talk to it; mise tool in develop.toml)
+# agentmemory's server (the agentmemory plugin's hooks + MCP talk to it; mise tool in develop.toml.tmpl)
 # at logon, ONLY while the plugin is enabled in the template (a server with no client is just an open
 # local port holding every session's data); otherwise the task is stopped + unregistered below. It detaches its engine and exits, so a one-shot task; CI=1 keeps a first run's
 # onboarding non-interactive. Started right away too, so the next session has memory.
+# The command STOPS the server before it starts it (the stop's result is ignored): after a mise upgrade
+# a bare start only attaches to the old daemon, which runs from the old version folder mise prunes a day
+# later. Every stop names --port: without it the stop targets 3111, is refused and does nothing.
 # Re-registered only when missing or its action differs. Launcher = pythonw (GUI subsystem, no
 # console) spawning pwsh with CREATE_NO_WINDOW: no flash at logon, unlike pwsh -WindowStyle Hidden
 # (conhost shows the window until pwsh hides it). python is a dev_runtimes tool too; mise's `latest`
@@ -134,11 +137,11 @@ if ((Test-Path (Join-Path $HOME '.claude\skills\brandkit')) -or (Test-Path (Join
 # while working on demand. See dot_config/komorebi/AGENTS.md.
 # --port: this account's own port (.chezmoitemplates/agentmemory-port), so users don't collide.
 $amExe = Join-Path (Split-Path (mise --cd $HOME where python)) 'latest\pythonw.exe'
-$amArgs = '-c "import subprocess,sys;sys.exit(subprocess.call(sys.argv[1:],creationflags=0x8000000))" pwsh -NoLogo -NoProfile -Command "$env:CI = ''1''; mise --cd $HOME exec -- agentmemory --port {{ includeTemplate "agentmemory-port" . }}"'
+$amArgs = '-c "import subprocess,sys;sys.exit(subprocess.call(sys.argv[1:],creationflags=0x8000000))" pwsh -NoLogo -NoProfile -Command "$env:CI = ''1''; mise --cd $HOME exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }}; mise --cd $HOME exec -- agentmemory --port {{ includeTemplate "agentmemory-port" . }}"'
 $amTask = Get-ScheduledTask -TaskName 'agentmemory' -ErrorAction SilentlyContinue
 if (-not $amTask -or $amTask.Actions[0].Execute -ne $amExe -or $amTask.Actions[0].Arguments -ne $amArgs) {
-  # A server already up on the old port shares this account's data dir: stop it first.
-  if ($amTask) { & { $ErrorActionPreference = 'Continue'; mise --cd $HOME exec -- agentmemory stop 2>&1 | Out-Null } }
+  # Stop this account's server first (a stop for another port is refused).
+  if ($amTask) { & { $ErrorActionPreference = 'Continue'; mise --cd $HOME exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }} 2>&1 | Out-Null } }
   Invoke-Step 'agentmemory task' {
     Register-ScheduledTask -TaskName 'agentmemory' -Force -ErrorAction Stop `
       -Action (New-ScheduledTaskAction -Execute $amExe -Argument $amArgs) `
@@ -150,7 +153,7 @@ if (-not $amTask -or $amTask.Actions[0].Execute -ne $amExe -or $amTask.Actions[0
 {{ else -}}
 # agentmemory plugin OFF: no server at logon. An earlier apply's task is stopped and unregistered.
 if (Get-ScheduledTask -TaskName 'agentmemory' -ErrorAction SilentlyContinue) {
-  & { $ErrorActionPreference = 'Continue'; mise --cd $HOME exec -- agentmemory stop 2>&1 | Out-Null }
+  & { $ErrorActionPreference = 'Continue'; mise --cd $HOME exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }} 2>&1 | Out-Null }
   Invoke-Step 'agentmemory task removal' { Unregister-ScheduledTask -TaskName 'agentmemory' -Confirm:$false -ErrorAction Stop }
 }
 {{ end -}}
