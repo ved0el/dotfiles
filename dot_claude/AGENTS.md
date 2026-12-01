@@ -72,14 +72,10 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`teammateMode: "in-process"`**: agent-team teammates stay in the lead's pane
   (no tmux here).
 - **`~/.claude/CLAUDE.md` is managed** (`dot_claude/CLAUDE.md`): the `@RTK.md` import (so rtk
-  finds it present) + the working rules (English by default, doc standards, `AGENTS.md` per
-  project, one scope per piece of information, customer names (the sensitive-terms list,
-  `dot_config/git/AGENTS.md`), replies, pasted text, one folder one session (a foreign folder's
-  live session does the writing), model routing (rate the request, a below-Opus session hands work
-  above its tier up to Opus; an agent given a brief just does it), tool choice, non-ASCII by bytes;
-  kept current by `nvd-rules-review`, below) + the
-  codegraph rule + the shell-tools rule (built-in Read/Grep/Glob first; rg/fd/… preferred if installed, never
-  auto-allowed). `RTK.md` stays rtk-written and machine-local.
+  finds it present) + three sections: `Sessions and models` (one folder one session, model
+  routing), `Conventions` (the owner's conventions; customer names point to the sensitive-terms
+  list, `dot_config/git/AGENTS.md`) and `Tools` (codegraph, shell tools, non-ASCII). Kept current by
+  `nvd-rules-review`, below. `RTK.md` stays rtk-written and machine-local.
   It stays the user-level file: Claude Code reads no user-level `AGENTS.md`.
 - **`~/.claude/rules/desktop.md` is managed** (`dot_claude/rules/desktop.md`; Claude Code loads every
   `~/.claude/rules/*.md` by itself): the browser rule (agent-browser, per-client profiles, policy,
@@ -184,6 +180,21 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `skills remove` for them).
 - Update skills by hand: `npx -y skills update -g -y`. Remove a skill with `skills remove -g`, never `rm`
   — the lock (`~/.agents/.skill-lock.json`) would make `update` restore it.
+
+## Operating model
+- **Where a rule goes.** Always-loaded rules (`~/.claude/CLAUDE.md`, capped at 94 lines) hold facts
+  about the owner that a model cannot infer and the session rules that have a behavioural case. A
+  rule about behaviour is admitted only when its case fails without the line and passes with it,
+  measured on five full runs each way (at most 2 of 5 without, 5 of 5 with). Skills and plugins
+  hold process and domain know-how, at user level only when every project needs it. Whatever a
+  pattern can check goes into a check (hook, permission, CI, a harness gate), not into prose.
+- **`tests/rules_eval.py`:** the default run is the static checks plus the regression cases. The
+  contract probes `K1` to `K4` (asks before a destructive guess, names a contradiction, edits only
+  what the task needs, does not bend a test to the code) are outside the gate while the default
+  models pass them without any rule. Run them again with `python -I tests/rules_eval.py --probes`
+  when the default model changes; a probe that then fails earns a rule line and a place in
+  `ADMITTED`. `nvd-rules-review` proposes a behavioural correction as a rule line together with a
+  case, and the line is admitted only when the case fails without it and passes with it.
 
 ## Rules review
 - `dot_claude/skills/nvd-rules-review/` turns what sessions taught (auto-memory, agentmemory)

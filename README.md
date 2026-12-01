@@ -117,14 +117,14 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   stores, agentmemory observations, Brave/Zen/agent profiles) are denied to Read/Edit.
 - **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
   The rules review (`nvd-rules-review`) refreshes the catalogs and proposes each update; you approve it.
-- **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: English by default,
-  common doc standards, `AGENTS.md` as each project's instruction file, and no project's details in
-  another project. A session never writes into a folder another live session owns: it hands the
-  task to that session. Every request is rated mechanical, implementation or judgement, and a
-  session on a model below Opus hands what is above its tier to an Opus subagent (an agent given a
-  brief just does it). A note about one machine goes in an unmanaged file in that machine's
-  `~/.claude/rules/`, never into a synced file. Every 30 days per machine, a new session offers a review (`nvd-rules-review`): a numbered proposal of rule
-  changes, scope fixes and first-party plugins, applied only as you approve.
+- **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: how sessions hand work
+  over (a session never writes into a folder another live session owns) and pick a model (every
+  request is rated, and a session below Opus hands what is above its tier to an Opus subagent), the
+  owner's conventions (English by default, common doc standards, `AGENTS.md` per project, no
+  project's details in another project) and the tool rules. A note about one machine goes in an
+  unmanaged file in that machine's `~/.claude/rules/`, never into a synced file. Every 30 days per machine, a new session offers a review (`nvd-rules-review`): a numbered proposal of rule
+  changes, scope fixes and first-party plugins, applied only as you approve. A change to the file is
+  tested with `python -I tests/rules_eval.py` before it is committed.
 - **Terminal:** macOS = **Rex** (terminal + multiplexer; installed from its appcast, self-updates;
   config `~/.config/rex/init.lua`). Windows + Linux = **herdr-app** (herdr's desktop app, clients only:
   the `gui_apps` profile runs its official installer; servers keep just herdr-core): `~/.config/herdr-app` gets herdr's theme set (`themes/`,
@@ -189,6 +189,7 @@ dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, 
 .chezmoi.toml.tmpl, .chezmoiignore           # profile prompts, what applies where
 run_onchange_after_10-install-packages.*     # bootstrap 1: OS packages, mise, wm
 run_onchange_after_20-install-claude.*       # bootstrap 2: Claude Code, plugins, skills
+tests/                                       # behavioural test of the working rules (repo-only)
 ```
 
 Agent/contributor rules: `AGENTS.md`.
