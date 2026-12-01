@@ -77,6 +77,10 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   list, `dot_config/git/AGENTS.md`) and `Tools` (codegraph, shell tools, non-ASCII). Kept current by
   `nvd-rules-review`, below. `RTK.md` stays rtk-written and machine-local.
   It stays the user-level file: Claude Code reads no user-level `AGENTS.md`.
+  Accepted costs of the "none there" branch (a headless `claude -p` started in the folder): nobody
+  approves a permission prompt there, so a refused step comes back to the user; the usage guard does
+  not hold a session a command starts; that session knows nothing, so the brief carries everything;
+  two lookups within seconds can both find nobody and each start one (listed only once it runs; no lock).
 - **`~/.claude/rules/desktop.md` is managed** (`dot_claude/rules/desktop.md`; Claude Code loads every
   `~/.claude/rules/*.md` by itself): the browser rule (agent-browser, per-client profiles, policy,
   never Zen) + the desktop rule (agent-desktop has no policy, so it lists the apps it never drives).

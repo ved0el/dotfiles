@@ -83,7 +83,8 @@ text that will go into the file.
 
 Every write this step makes into a folder that is not this session's own (the chezmoi source, a
 project) follows the one-folder rule: the session open there does the edit, its `chezmoi apply` and
-its commit; none open: ask the user whether to do it from here.
+its commit; none open: a session started there does it (the one-folder rule), and an edit
+that needs the user's approval there comes back to the user.
 
 - Global rules and `desktop.md`: edit the chezmoi source, never the `$HOME` target. Follow that repo's `AGENTS.md`
   (docs in the same change, its checks), then `chezmoi apply` of that file. A change to the global

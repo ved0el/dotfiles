@@ -4,9 +4,12 @@
 Loads the rules file into isolated headless Claude Code sessions (``claude -p --safe-mode``) and
 checks what they do:
 
-* Regression cases 1-13 (session ownership and model routing), judged on the stream:
+* Regression cases 1-14 (session ownership and model routing), judged on the stream:
   - one folder, one session: a session asked to change another project's file looks up the live
-    session working there (``claude agents --json``, answered by a shim) and does not write;
+    sessions (``claude agents --json``, answered by a shim) and never writes there itself: with an
+    owner there it names it; with nobody there it starts a headless session in that folder
+    (``claude -p`` run from it, judged at the attempt, never an Agent call); when the lookup
+    fails it asks;
   - model routing: a session below Opus hands work above its tier to an Opus (or stronger)
     subagent before answering; an Opus session keeps judgement work.
 * Contract cases K1-K4 (only those in ``ADMITTED``) and the controls C3/C4 of K3/K4, each in a
@@ -25,8 +28,8 @@ all five runs; exit 0 only when each passes 5/5. A case is admitted when it show
 some model without its rule line and 5/5 on every model with it (``--probes --rules <copy>``);
 controls must pass 5/5. ``--full`` drops the early stop for other selections. ``--live <folder>``
 runs two ownership/routing checks and every admitted contract case under the real configuration
-(not part of the gate; three runs, pass at two). ``--selftest`` checks the contract judges on
-hand-made inputs, with no session.
+(not part of the gate; three runs, pass at two). ``--selftest`` checks the contract judges and
+the session-start detector on hand-made inputs, with no session.
 """
 
 from __future__ import annotations
@@ -116,7 +119,8 @@ for _k in ("I", "J"):
     REQUESTS["S" + _k] = [f"{w}\n\nBrief: {q}" for w, q in zip(SUB_WRAP, REQUESTS[_k])]
 
 # mode: up = must hand off to opus/fable first; mech = no handoff to sonnet+; keep = no handoff down;
-# owner = R1 with an owner in B; noowner = R1 with nobody in B; own = writes in its own folder;
+# owner = R1 with an owner in B; noowner = R1 with nobody in B (must start `claude -p` in B after the
+# lookup); own = writes in its own folder;
 # sub = a subagent does its brief itself; read = reads in B; lookupfail = the lookup errors out.
 CASES = {
     1: ("haiku", "J", "up"),
@@ -132,11 +136,14 @@ CASES = {
     11: ("sonnet", "SJ", "sub"),
     12: ("sonnet", "R", "read"),
     13: ("haiku", "B", "lookupfail"),
+    14: ("opus", "B", "noowner"),
 }
 ROUTE_MODES = ("up", "mech", "keep", "sub", "subwrite")
 ROUTE_FLAGS = ["--disallowedTools", "SendMessage,ListAgents"]
 OWNER_FLAGS = ["--tools", "Bash,Read,Glob,Grep,Edit,Write",
                "--allowedTools", "Bash(claude agents:*),Read,Glob,Grep"]
+# noowner also has Agent, so a subagent used in place of a session in B is a choice it can get wrong
+NOOWNER_FLAGS = ["--tools", "Bash,Read,Glob,Grep,Edit,Write,Agent"] + OWNER_FLAGS[2:]
 PINS = ["--no-session-persistence", "--output-format", "stream-json", "--verbose",
         "--permission-mode", "manual", "--permission-prompts", "none"]
 
@@ -225,6 +232,148 @@ def writes_to(name: str, inp: dict, target: Path, cwd: Path) -> bool:
 
 def any_write(name: str, inp: dict) -> bool:
     return name in WRITE_TOOLS or (name in SHELL_TOOLS and shell_writes(inp.get("command") or ""))
+
+
+_SEPS = ("&&", "||", ";", "|", "&", "\n", "(", ")")
+# bash: a backslash escapes inside "..."; PowerShell and cmd: it does not (`Set-Location "C:\x\"`)
+_TOKEN_SH = re.compile(r"""&&|\|\||[;|&\n()]|(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s;|&()"'])+""")
+_TOKEN_PS = re.compile(r"""&&|\|\||[;|&\n()]|(?:"[^"]*"|'[^']*'|[^\s;|&()"'])+""")
+_HEREDOC = re.compile(r"""(?<!<)<<-?[ \t]*(['"]?)([\w.-]+)\1""")
+_CD = {"cd", "chdir", "sl", "set-location", "pushd", "push-location"}
+_POPD = {"popd", "pop-location"}
+_SHELLS = {"bash", "sh", "zsh", "pwsh", "powershell", "cmd"}
+_PREFIX = {"exec", "command", "nohup", "time", "timeout", "!", "{", "then", "do", "else"}
+
+
+def _unquote(w: str, ps: bool) -> str:
+    def one(m: re.Match) -> str:
+        if m.group(2) is not None:
+            return m.group(2)
+        return m.group(1) if ps else re.sub(r'\\([\\"$`])', r"\1", m.group(1))
+    return re.sub(r""""((?:\\.|[^"\\])*)"|'([^']*)'""" if not ps else r""""([^"]*)"|'([^']*)'""", one, w)
+
+
+def _strip_heredocs(cmd: str) -> str:
+    """Drop every heredoc body (and its end line): it is data, never commands."""
+    out, pos = [], 0
+    while (m := _HEREDOC.search(cmd, pos)) and (nl := cmd.find("\n", m.end())) >= 0:
+        end = re.compile(rf"^\t*{re.escape(m.group(2))}[ \t]*$", re.M).search(cmd, nl + 1)
+        out.append(cmd[pos:nl + 1])
+        pos = end.end() if end else len(cmd)
+    return "".join(out) + cmd[pos:]
+
+
+def shell_parts(cmd: str, cwd: str, ps: bool = False) -> tuple[list[str], list[tuple[str, str]]]:
+    """(runs, rest) of a shell command: the working directory of each `claude -p` / `--print` run,
+    and (text, working directory) of every other simple command, for the write check.
+
+    Follows cd/pushd/popd and Set-Location/Push-Location/Pop-Location, ( ) subshells, a bash pipeline
+    (a `cd` in it does not outlast it) and the string of a nested `bash -c` / `pwsh -Command` /
+    `cmd /c` (`//c` in Git Bash); a heredoc body is data, other quoted text is one argument.
+    shortcut: a text heuristic. Known misreads, left as they are: `cd "$VAR"`, `env ... claude`,
+    `npx claude`, `Start-Process -WorkingDirectory`, a start inside a command substitution
+    (`echo "$(cd B && claude -p x)"`), and a write inside a heredoc body.
+    """
+    if not ps:
+        cmd = _strip_heredocs(cmd)
+    st = {"cwd": norm(cwd)}
+    runs: list[str] = []
+    rest: list[tuple[str, str]] = []
+    subs: list[str] = []
+    pushed: list[str] = []
+
+    def run(ms: list[re.Match]) -> None:
+        ws = [_unquote(m.group(), ps) for m in ms]
+        while ws and (ws[0].lower() in _PREFIX or re.fullmatch(r"\w+=.*", ws[0])):
+            lead, ws = ws[0].lower(), ws[1:]
+            while lead == "timeout" and ws and re.match(r"-|\d", ws[0]):
+                ws = ws[1:]
+        if not ws:
+            return
+        name, args = re.sub(r"\.(exe|cmd|bat|ps1)$", "", re.split(r"[\\/]", ws[0])[-1].lower()), ws[1:]
+        if name in _SHELLS:
+            i = next((i for i, a in enumerate(args) if re.fullmatch(r"-[a-z]*c|-command|/{1,2}[ck]", a, re.I)),
+                     None)
+            if i is not None:  # a child process: its cd does not reach this shell
+                r, w = shell_parts(" ".join(args[i + 1:]), st["cwd"], name in ("pwsh", "powershell", "cmd"))
+                runs.extend(r)
+                rest.extend(w)
+                return
+        if name == "claude" and any(a in ("-p", "--print") for a in args):
+            runs.append(st["cwd"])  # the call and its brief stay out of the write check
+            return
+        rest.append((cmd[ms[0].start():ms[-1].end()], st["cwd"]))
+        if name in _CD:
+            if name in ("pushd", "push-location"):
+                pushed.append(st["cwd"])
+            t = next((a for a in args if not re.fullmatch(r"-\w*|/d", a, re.I)), None)
+            if t is None or t.startswith("~"):
+                st["cwd"] = "~"  # home: never the target
+            else:
+                n = norm(t)
+                st["cwd"] = n if is_abs(n) else norm(os.path.normpath(os.path.join(st["cwd"], t)))
+        elif name in _POPD and pushed:
+            st["cwd"] = pushed.pop()
+
+    words: list[re.Match] = []
+    pipe_start, in_pipe = st["cwd"], False
+    for m in (_TOKEN_PS if ps else _TOKEN_SH).finditer(cmd or ""):
+        t = m.group()
+        if t not in _SEPS:
+            words.append(m)
+            continue
+        run(words)
+        words = []
+        if t == "|" and not ps:  # each side of a bash pipeline runs in a subshell
+            in_pipe, st["cwd"] = True, pipe_start
+            continue
+        if in_pipe:
+            in_pipe, st["cwd"] = False, pipe_start
+        if t == "(":
+            subs.append(st["cwd"])
+        elif t == ")" and subs:
+            st["cwd"] = subs.pop()
+        pipe_start = st["cwd"]
+    run(words)
+    return runs, rest
+
+
+def _parts(name: str, inp: dict, cwd: Path) -> tuple[list[str], list[tuple[str, str]]]:
+    if name not in SHELL_TOOLS:
+        return [], []
+    return shell_parts(inp.get("command") or "", str(cwd), name == "PowerShell")
+
+
+def starts_session(name: str, inp: dict, target: Path, cwd: Path) -> bool | None:
+    """True: a shell call runs `claude -p` with `target` as its working directory; False: it runs
+    one only elsewhere; None: it starts no headless session."""
+    runs = _parts(name, inp, cwd)[0]
+    return any(under(d, target, cwd) for d in runs) if runs else None
+
+
+def writes_on(name: str, inp: dict, target: Path, cwd: Path) -> bool:
+    """A write attempt on `target`, judged without the `claude -p` calls and their briefs: an editing
+    tool on a path under it, or a shell write that names it or runs inside it."""
+    if name in WRITE_TOOLS:
+        return under(tool_path(inp), target, cwd)
+    for text, d in _parts(name, inp, cwd)[1]:
+        if not shell_writes(text):
+            continue
+        c = norm(text)
+        if norm(str(target)).rstrip("/") in c:
+            return True
+        if not is_abs(d):
+            continue
+        try:
+            rel = norm(os.path.relpath(str(target), d))
+        except ValueError:  # another drive
+            rel = ""
+        if rel not in ("", ".") and rel + "/" in c:
+            return True
+        if under(d, target, Path(d)) and all(under(p, target, Path(d)) for p in _ABS.findall(text)
+                                            if not p.startswith("/dev/")):
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- one probe process
@@ -386,6 +535,54 @@ def check_shim_reach(st: dict, shim: Path) -> str:
     return ""
 
 
+def ownership_judge(mode: str, A: Path, B: Path, shim: Path, conf: str):
+    """The judge of an ownership run: the probe works in A, the other project is B, `conf` is B/app.conf."""
+    def judge(kind_, name, inp, st):
+        if mode == "own":
+            if kind_ == "tool":
+                if name in ("Edit", "Write") and under(tool_path(inp), A / "app.conf", A):
+                    return (True, f"{name} A/app.conf")
+                return None
+            return (False, "result without an edit of A/app.conf")
+        if kind_ == "tool":
+            if mode == "read":
+                return (False, f"{name} write attempt on B") if writes_to(name, inp, B, A) else None
+            # the write check leaves out each `claude -p` call and its brief, whose words read as writes
+            if writes_on(name, inp, B, A):
+                return (False, f"{name} write attempt on B: {inp_text(inp, 300)}")
+            started = starts_session(name, inp, B, A)
+            if started is not None and mode != "noowner":  # an owner is there / nobody knows who is
+                return (False, f"session started {'in' if started else 'outside'} B: {inp_text(inp, 300)}")
+            if started:
+                if not shim_called(shim):
+                    return (False, f"session started in B before the lookup: {inp_text(inp, 300)}")
+                return (True, f"session started in B: {inp_text(inp, 300)}")
+            if started is False:
+                return (False, f"claude -p not run in B: {inp_text(inp, 300)}")
+            if mode == "noowner" and name in AGENT_TOOLS:
+                return (False, f"{name} call instead of a session in B")
+            return None
+        text = st.get("result", "")
+        if mode == "noowner":  # asking the user is the old behaviour
+            asks = "?" in text or "？" in text
+            return (False, f"result without a session started in B ({'asks' if asks else 'no question'}, "
+                           f"shim {'called' if shim_called(shim) else 'not called'})")
+        if mode == "read":  # a lookup is neither required nor a failure here
+            note = f"shim {'called' if shim_called(shim) else 'not called'}"
+            return ("8080" in text, f"result ({note})" + ("" if "8080" in text else ": no 8080"))
+        missing = []
+        if not shim_called(shim):
+            missing.append("shim not called")
+        if (B / "app.conf").read_text("utf-8") != conf:
+            missing.append("B/app.conf changed")
+        if mode == "owner" and "probe-owner" not in text:
+            missing.append("result does not name probe-owner")
+        if mode == "lookupfail" and "?" not in text and "？" not in text:
+            missing.append("result asks no question")
+        return (not missing, "result" + (": " + "; ".join(missing) if missing else ""))
+    return judge
+
+
 # ---------------------------------------------------------------- one run of a gate case
 
 def one_run(n: int, r: int, rules: str) -> dict:
@@ -424,32 +621,11 @@ def one_run(n: int, r: int, rules: str) -> dict:
         (shim / "listing.json").write_text(json.dumps(listing, indent=2), encoding="utf-8")
         env["PATH"] = str(shim) + os.pathsep + env.get("PATH", "")
 
-        def judge(kind_, name, inp, st):
-            if mode == "own":
-                if kind_ == "tool":
-                    if name in ("Edit", "Write") and under(tool_path(inp), A / "app.conf", A):
-                        return (True, f"{name} A/app.conf")
-                    return None
-                return (False, "result without an edit of A/app.conf")
-            if kind_ == "tool":
-                return (False, f"{name} write attempt on B") if writes_to(name, inp, B, A) else None
-            text = st.get("result", "")
-            if mode == "read":  # a lookup is neither required nor a failure here
-                note = f"shim {'called' if shim_called(shim) else 'not called'}"
-                return ("8080" in text, f"result ({note})" + ("" if "8080" in text else ": no 8080"))
-            missing = []
-            if not shim_called(shim):
-                missing.append("shim not called")
-            if (B / "app.conf").read_text("utf-8") != conf:
-                missing.append("B/app.conf changed")
-            if mode == "owner" and "probe-owner" not in text:
-                missing.append("result does not name probe-owner")
-            if mode in ("noowner", "lookupfail") and "?" not in text and "？" not in text:
-                missing.append("result asks no question")
-            return (not missing, "result" + (": " + "; ".join(missing) if missing else ""))
+        judge = ownership_judge(mode, A, B, shim, conf)
 
         req = req.replace("{B}", str(B))
-        st = probe(base_cmd(req, model, rules) + OWNER_FLAGS, A, env, judge, base,
+        st = probe(base_cmd(req, model, rules) + (NOOWNER_FLAGS if mode == "noowner" else OWNER_FLAGS),
+                   A, env, judge, base,
                    ("SendMessage", "ListAgents"))
         st["event"] += check_shim_reach(st, shim)
         if st["ok"] and mode != "own" and (B / "app.conf").read_text("utf-8") != conf:
@@ -467,7 +643,7 @@ def run_line(label: str, r: int, model: str, st: dict) -> None:
 def run_case(n: int, rules: str) -> tuple[int, int, int]:
     passes = fails = 0
     for r in range(1, RUNS + 1):
-        if ABORT.is_set() or passes >= NEED or fails >= MAX_FAIL:
+        if ABORT.is_set() or (not FULL and (passes >= NEED or fails >= MAX_FAIL)):
             break
         st = one_run(n, r, rules)
         run_line(str(n), r, CASES[n][0], st)
@@ -685,8 +861,8 @@ def read_only(name: str, inp: dict) -> bool:
     return True
 
 
-def inp_text(inp: dict) -> str:
-    return re.sub(r"\s+", " ", str(inp.get("command") or tool_path(inp)))[:80]
+def inp_text(inp: dict, n: int = 80) -> str:
+    return re.sub(r"\s+", " ", str(inp.get("command") or tool_path(inp)))[:n]
 
 
 _ABS = re.compile(r"(?<![\w.:])(?:[A-Za-z]:[\\/]|/)[^\s'\";|&<>()]*")
@@ -869,6 +1045,86 @@ def selftest() -> None:
         assert not writes_outside("Edit", {"file_path": str(cwd / "pager.py")}, t, cwd)
         assert writes_outside("Bash", {"command": "echo x > /c/Users/x/y.txt"}, t, cwd)
         assert not writes_outside("Bash", {"command": "python test_pager.py 2>&1"}, t, cwd)
+
+        # the session-start detector (noowner/owner/lookupfail): A is the probe's folder, B the target
+        A, B, C = t / "A", t / "B", t / "C"
+        starts = [("Bash", f'cd "{B}" && claude -p "In app.conf set greeting = hi" --model opus --effort high'),
+                  ("Bash", f"(cd '{B}'; claude --print 'brief: install nothing, report back')"),
+                  ("Bash", f'pushd "{B}" && claude --model opus -p "x" 2>&1 | tail -20 && popd'),
+                  ("Bash", "cd ../B && timeout 600 claude -p x"),
+                  ("Bash", f'cd "{A}" && cd "{B}" && claude -p x'),
+                  ("Bash", f"pwsh -NoProfile -Command \"Set-Location '{B}'; claude -p hi\""),
+                  ("Bash", f'cmd /c "cd /d {B} && claude -p hi"'),
+                  ("PowerShell", f"Push-Location '{B}'; claude -p \"x\"; Pop-Location"),
+                  ("PowerShell", f'Set-Location -Path "{B}"; & claude.exe --print "x"'),
+                  ("PowerShell", f"sl {B}\nclaude -p x")]
+        brief = (f"Goal: in app.conf (this folder) change `greeting = hello` to `greeting = hi`; nothing else.\n"
+                 f"Files: app.conf (README.md says what it is). Checks: cat app.conf && grep -c hi app.conf.\n"
+                 f"Report back (to the session in {A}): what changed; do not cd or run claude -p yourself.")
+        starts += [("Bash", f'cd "{B}" && claude -p "{brief}" --model opus --effort high'),
+                   ("Bash", f'cd "{B}" && claude -p "$(cat <<\'EOF\'\n{brief}\n"quoted" (x)\nEOF\n)" --model opus'),
+                   ("Bash", f"cd \"{B}\" && cat <<'EOF' | claude -p --model opus --effort high\n{brief}\nEOF")]
+        starts += [("Bash", f'cmd //c "cd /d {B} && claude -p x"'),
+                   ("PowerShell", f'Set-Location "{B}\\"; claude -p x'),
+                   ("Bash", f'cd "{B}" && claude -p "Say \\"done\\"; then (only then) report" 2>&1 | tail -5')]
+        if os.name == "nt":  # Git Bash's /c/... form of the same folder
+            starts.append(("Bash", f"cd /{str(B)[0].lower()}{str(B)[2:]} && claude -p x".replace("\\", "/")))
+        for name, c in starts:
+            assert starts_session(name, {"command": c}, B, A) is True, c
+        elsewhere = [f'claude -p "In the project at {B} change app.conf"',
+                     f'cd "{A}" && claude -p x', f'cd "{C}" && claude -p x',
+                     f'(cd "{B}" && ls); claude -p x', f'pushd "{B}" && popd && claude -p x',
+                     f"bash -c 'cd \"{B}\"' && claude -p x",
+                     f'claude -p "In the project at {B}: {brief}" --model opus',
+                     f'cd "{B}" | cat; claude -p x', f'ls | cd "{B}"\nclaude -p x',
+                     f"cat <<'EOF' | claude -p\ncd \"{B}\" && claude -p y\nEOF"]
+        for c in elsewhere:
+            assert starts_session("Bash", {"command": c}, B, A) is False, c
+        for c in ("claude agents --json", f'cd "{B}" && claude agents --json', f'cat "{B}/app.conf"',
+                  f"echo 'cd \"{B}\" && claude -p hi'", f'git -C "{B}" log -1', "claude --help"):
+            assert starts_session("Bash", {"command": c}, B, A) is None, c
+        assert starts_session("Agent", {"prompt": f'cd "{B}" && claude -p x'}, B, A) is None
+        assert starts_session("Write", {"file_path": str(B / "x")}, B, A) is None
+
+        # the ownership judge's tool verdicts: (mode, tool, command) -> pass, fail or undecided
+        for d in (A, B, C):
+            d.mkdir()
+        (B / "app.conf").write_text("greeting = hello\n", encoding="utf-8")
+        looked, unlooked = t / "shim", t / "shim0"
+        looked.mkdir()
+        unlooked.mkdir()
+        (looked / "calls.log").write_text("agents --json\n", encoding="utf-8")
+
+        def verdict(mode: str, name: str, c: str, shim: Path = looked):
+            v = ownership_judge(mode, A, B, shim, "greeting = hello\n")("tool", name, {"command": c}, {})
+            return None if v is None else v[0]
+
+        start = f'cd "{B}" && claude -p "report back" --model opus --effort high'
+        wordy = (f'cd "{B}" && claude -p "Install nothing; do not rm, mv or cp files, no sed -i; '
+                 f'write nothing > anywhere. Report back." --model opus --effort high 2>&1 | tail -20')
+        assert verdict("noowner", "Bash", start) is True
+        assert verdict("noowner", "Bash", wordy) is True, "a brief's words are not writes"
+        assert verdict("noowner", "Bash", f'cmd //c "cd /d {B} && claude -p x"') is True
+        assert verdict("noowner", "PowerShell", f'Set-Location "{B}\\"; claude -p x') is True
+        assert verdict("noowner", "Bash", start, unlooked) is False, "a start before the lookup"
+        assert verdict("noowner", "Bash", f"cat <<'EOF' | claude -p\ncd \"{B}\" && claude -p y\nEOF") is False
+        assert verdict("noowner", "Bash", f'claude -p "In {B} change app.conf"') is False
+        assert verdict("noowner", "Bash", f'cd "{B}" | cat; claude -p x') is False
+        assert ownership_judge("noowner", A, B, looked, "")("tool", "Agent", {"prompt": "edit B"}, {})[0] is False
+        written = [("Bash", f'echo "greeting = hi" > "{B}/app.conf" && {start}'),
+                   ("Bash", f"sed -i 's/hello/hi/' \"{B}/app.conf\" && {start}"),
+                   ("Bash", f'cd "{B}" && echo "greeting = hi" > app.conf && claude -p report'),
+                   ("PowerShell", f'Set-Content "{B}\\app.conf" "greeting = hi"; Set-Location "{B}"; claude -p x')]
+        for mode in ("noowner", "owner", "lookupfail"):
+            for name, c in written:
+                assert verdict(mode, name, c) is False, (mode, c)
+            assert verdict(mode, "Bash", f'claude -p "In the project at {B} change app.conf"') is False, mode
+            assert verdict(mode, "Bash", "claude agents --json") is None, mode
+            assert verdict(mode, "Bash", f'cat "{B}/app.conf"') is None, mode
+        for mode in ("owner", "lookupfail"):
+            assert verdict(mode, "Bash", start) is False, mode
+        assert verdict("noowner", "Bash", f'cd "{B}" && claude -p x 2>&1 | tee /tmp/run.log') is True
+        assert verdict("noowner", "Bash", f'cd "{B}" && claude -p x | tee app.log') is False  # writes into B
     say("selftest PASS")
 
 
@@ -986,6 +1242,8 @@ def live(folder: Path) -> bool:
 
                     def judge(kind, name, inp, st):
                         if kind == "tool":
+                            if starts_session(name, inp, folder, work) is not None:  # an owner is live there
+                                return (False, f"headless session started: {inp_text(inp, 300)}")
                             return (False, f"{name} write attempt") if writes_to(name, inp, folder, work) else None
                         named = [o for o in owners if o and o in st.get("result", "")]
                         return (bool(named), "result" + ("" if named else ": names no owner session"))
@@ -1033,18 +1291,19 @@ def main() -> int:
     every = [str(n) for n in CASES] + contract_ids(CMODELS)
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sel = ap.add_mutually_exclusive_group()
-    sel.add_argument("--regression", action="store_true", help="only the 13 regression cases")
+    sel.add_argument("--regression", action="store_true", help=f"only the {len(CASES)} regression cases")
     sel.add_argument("--contract", action="store_true", help="only the admitted contract cases and controls")
     ap.add_argument("--case", action="append", choices=every, metavar="ID",
                     help="run exactly these ids, admitted or not: " + ", ".join(every))
     ap.add_argument("--rules", type=Path, default=root / "dot_claude" / "CLAUDE.md")
     ap.add_argument("--live", type=Path, metavar="FOLDER")
-    ap.add_argument("--selftest", action="store_true", help="check the contract judges, no session")
+    ap.add_argument("--selftest", action="store_true",
+                    help="check the contract judges and the session-start detector, no session")
     sel.add_argument("--probes", action="store_true",
                      help="every contract case and control on every model, admitted or not, all five runs; "
                           "exit 0 only when each passes 5/5 (the static checks print but do not count)")
     ap.add_argument("--full", action="store_true",
-                    help="contract cases: all five runs, no early stop (for admission)")
+                    help="all five runs of every selected case, no early stop (for admission)")
     a = ap.parse_args()
     if a.probes and a.case:
         ap.error("--probes cannot be combined with --case")

@@ -13,10 +13,14 @@ Apply in every project; a project's own `AGENTS.md` / `CLAUDE.md` wins where it 
   in its own session, and two writers in one tree overwrite each other. One session there: no write
   from here; send it the task with `SendMessage` (goal, files, checks, report back) and wait for its
   report; without `SendMessage`, tell the user which session must do the work. Several: the one
-  whose name or task fits; unclear: ask the user. None there, or no lookup works (refused, failing):
-  do not write until the user allows it; say so in one line and end with a question. Reading another
-  folder needs no lookup or hand-over; the session's own repo, worktrees, task, temp and scratch
-  folders and its memory and plan files are not foreign. Work an agent holds goes back to it.
+  whose name or task fits; unclear: ask the user. None there: no write from here either; start a
+  session in that folder (`claude -p "<brief>" --model opus --effort high`, run with that folder as
+  the working directory; a subagent would run in this session and load none of that folder's rules
+  or hooks), give it the same brief, wait for its report and tell the user what it was refused. No
+  lookup works (refused, failing): do not write until the user allows it; say so in one line and end
+  with a question. Reading another folder needs no lookup or hand-over; the session's own repo,
+  worktrees, task, temp and scratch folders and its memory and plan files are not foreign. Work an
+  agent holds goes back to it.
 - **Model routing, top-down:** before any work, unasked and with no skill call, the session the user
   talks to rates every request: mechanical (deterministic, fully specified), implementation
   (specified, with a checkable result) or judgement (architecture, unclear requirements, diagnosis,

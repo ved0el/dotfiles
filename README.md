@@ -125,7 +125,7 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
 - **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
   The rules review (`nvd-rules-review`) refreshes the catalogs and proposes each update; you approve it.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: how sessions hand work
-  over (a session never writes into a folder another live session owns) and pick a model (every
+  over (a session never writes into a folder another live session owns; with none there it starts one) and pick a model (every
   request is rated, and a session below Opus hands what is above its tier to an Opus subagent), the
   owner's conventions (English by default, common doc standards, `AGENTS.md` per project, no
   project's details in another project) and the tool rules. A note about one machine goes in an
