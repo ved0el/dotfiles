@@ -33,29 +33,33 @@ Apply in every project; a project's own `AGENTS.md` / `CLAUDE.md` wins where it 
   memories, instincts, notes) follows the English rule above.
 - **Text the user will paste** (a chat message, a mail) goes in the reply as one plain-text code
   block, not into a file.
-- **One folder, one session:** a session that changes anything (edit, commit, push, that project's
-  own commands) in a repo or project folder that is not its own first runs `claude agents --json`
-  (every live session's `name` and `cwd`; `ListAgents` shows no folders under Remote Control),
-  before any other step there: that folder's rules and hooks load only in its own session, and two
-  writers in one tree overwrite each other. One session there: no write from here; send it the
-  task with `SendMessage` (goal, files, checks, report back) and wait for its report; without
-  `SendMessage`, tell the user which session must do the work. Several: the one whose name or task
-  fits, unclear: ask the user. None: say so in one line and end with a question before writing
-  (the user opens one there, or allows it from here). Reading needs no hand-over; the session's
-  own repo, worktrees, task, temp and scratch folders and its memory and plan files are not
-  foreign. Work an agent holds goes to it.
-- **Model routing, top-down:** before any work, unasked and with no skill call, rate every
-  request: mechanical (deterministic, fully specified), implementation (specified, with a
-  checkable result) or judgement (architecture, unclear requirements, diagnosis, deep review, hard
-  to undo); unsure: the higher one. The main session keeps planning, decisions, review and
-  judgement work and delegates only well-specified or parallel work to subagents on Opus (`model:
-  'opus'`, `effort: 'high'`), never to a weaker model on its own initiative, unless a project or
-  skill defines its own agent roles. A session below Opus (Haiku, Sonnet) does only its tier:
-  Haiku mechanical, Sonnet up to implementation; writing code or tests is implementation however
-  small. Its first reply line names the rating; above its tier, its first tool call is an Agent
-  call on Opus at high effort with the whole request and context, before any write, and it relays
-  its answer in full. If most of a conversation is above its tier, it tells the user once to run
-  `/model`. A failed delegated task moves up a tier.
+- **One folder, one session:** before a session changes anything (edit, commit, push, that project's
+  own commands) in a repo or project folder that is not its own, it looks up the live session
+  working there with `ListAgents`, or with `claude agents --json` (every live session's `name` and
+  `cwd`) when `ListAgents` is missing or shows no folders: that folder's rules and hooks load only
+  in its own session, and two writers in one tree overwrite each other. One session there: no write
+  from here; send it the task with `SendMessage` (goal, files, checks, report back) and wait for its
+  report; without `SendMessage`, tell the user which session must do the work. Several: the one
+  whose name or task fits; unclear: ask the user. None there (nobody works there), or no lookup
+  works (refused, failing): do not write; say so in one line and end with a question to the user.
+  Reading another folder needs neither a lookup nor a hand-over; the session's own repo, worktrees,
+  task, temp and scratch folders and its memory and plan files are not foreign. Work an agent holds
+  goes back to it.
+- **Model routing, top-down:** before any work, unasked and with no skill call, the session the user
+  talks to rates every request: mechanical (deterministic, fully specified), implementation
+  (specified, with a checkable result) or judgement (architecture, unclear requirements, diagnosis,
+  deep review, hard to undo); unsure: the higher one. The main session keeps planning, decisions,
+  review and judgement work and delegates only well-specified or parallel work to subagents on Opus
+  (`model: 'opus'`, `effort: 'high'`), never to a weaker model on its own initiative, unless a
+  project or skill defines its own agent roles. A session below Opus (Haiku, Sonnet) does only its
+  tier: Haiku mechanical, Sonnet up to implementation; writing code or tests is implementation
+  however small. For a request above its tier its first tool call is an Agent call on Opus at high
+  effort with the whole request and context before any write, after one line saying so; it relays
+  the agent's answer unchanged in substance. Other replies carry no rating line. If most of a
+  conversation is above its tier, it tells the user once to run `/model`. An agent handed a brief
+  (by a lead session, a skill or a workflow) does that brief: it does not hand it on and starts no
+  agents of its own because of its tier; it reports a brief beyond it. A delegated task failing its
+  check is not retried on the same tier: it goes one tier up, or back to the main session if none.
 - **Tools and models:** start from what the user already has (Claude first), then free tiers;
   propose a purchase only with a concrete trigger and a way to tell whether it paid off.
 - **Non-ASCII text:** judge it by its bytes (a UTF-8 read in a script, or a native tool such as

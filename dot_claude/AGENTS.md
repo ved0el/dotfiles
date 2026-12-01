@@ -75,8 +75,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   finds it present) + the working rules (English by default, doc standards, `AGENTS.md` per
   project, one scope per piece of information, customer names (the sensitive-terms list,
   `dot_config/git/AGENTS.md`), replies, pasted text, one folder one session (a foreign folder's
-  live session does the writing), model routing (rate the request, hand work above a below-Opus
-  session's tier up to Opus), tool choice, non-ASCII by bytes;
+  live session does the writing), model routing (rate the request, a below-Opus session hands work
+  above its tier up to Opus; an agent given a brief just does it), tool choice, non-ASCII by bytes;
   kept current by `nvd-rules-review`, below) + the
   codegraph rule + the shell-tools rule (built-in Read/Grep/Glob first; rg/fd/… preferred if installed, never
   auto-allowed). `RTK.md` stays rtk-written and machine-local.
