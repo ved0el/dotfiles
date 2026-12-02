@@ -27,7 +27,7 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
 ## Fonts & icons
 - Text: `Segoe UI Variable`, then `Noto Sans JP` (Japanese), then `Segoe UI`.
 - Icons: **Segoe Fluent Icons** (native set). Nerd Font only where Segoe has no glyph: komorebi
-  layouts, notification-menu buttons, whkd special keys, Claude's asterisk (`U+F06C4`) — via
+  layouts, notification-menu buttons, whkd special keys, the Agents Usage robot (`U+F06A9`) — via
   `--icons-font-fallback: "JetBrainsMono Nerd Font Propo"` (scoop `JetBrainsMono-NF-Propo`, in the
   bootstrap). Propo = each glyph advances by its ink, so no clipping and no min-width hacks.
 - Qt matches the FULL family name only: `JetBrainsMono NFP` / `NF` / `Nerd Font Mono` silently
@@ -74,16 +74,21 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
   exists), right = Windows Notification Center. Its `default` icon (`EA8F`) is reused in the empty
   menu, which the wiki CSS draws with a Nerd font — overridden to Segoe.
 - Taskbar `monitor_exclusive: true`: each bar lists only the windows on its own monitor.
-- `clauth` (custom widget, primary bar) replaces yasb's `claude_usage`, which sees only the signed-in
-  account and polls a rate-limited endpoint. `scripts/clauth-status.ps1` reads `clauth status --json`
-  (clauth's cached usage: no fetch, no quota), keeps a copy in `~/.local/state/clauth-widget/` and
-  prints `label` (the active account's 5h use + reset; `∞` with no limit) and `label_alt` (7d). No
-  clauth or an error = no output, and `hide_empty` hides the widget. Left = `scripts/clauth-menu.ps1`,
-  a popup with one tab per account (closes on focus loss; the click that closed it does not reopen
-  it), right = 5h/7d, middle = nothing.
-  A custom widget's `run_cmd` is split on spaces and each piece passed as it is (quotes stay in the
+- `agents_usage` ("Agents Usage", custom widget, primary bar) replaces yasb's `claude_usage`, which
+  sees only the signed-in account and polls a rate-limited endpoint. `scripts/clauth-status.ps1`
+  reads `clauth status --json` (clauth's cached usage: no fetch, no quota), keeps a copy in
+  `~/.local/state/clauth-widget/` and prints `label` (the active Claude account's 5h use + reset;
+  `∞` with no limit), `label_alt` (7d) and `tooltip` (one line per account). No clauth or an error =
+  no output, and `hide_empty` hides the widget. Right = 5h/7d, middle = nothing, left = the popup
+  `scripts/clauth-menu.ps1` (a WPF window: one tab per account, Catppuccin Mocha). clauth has no
+  token totals by day or week, so the popup shows none.
+- An `exec` callback runs through cmd.exe and flashes a console, so the left click is `exec_custom`:
+  it reruns the status script with no window, and the script tells a click from the 60 s timer by
+  the beat (runs 57 s apart or a yasb under 15 s old = timer; keep the interval in step). A click
+  opens the popup with `Start-Process -WindowStyle Hidden`, or closes the open one by the PID it
+  left (the bar never takes the focus, so the popup does not see that click).
+- A custom widget's `run_cmd` is split on spaces and each piece passed as it is (quotes stay in the
   argument), so it holds no quoted path: `pwsh ... -Command & $HOME/...` lets pwsh expand the home.
-  An `exec` callback runs through cmd.exe, so a console flashes for a moment.
 - `server_monitor` hosts = the box's prompted string `server_monitor_sites` (`Name=host, ...`), which
   REPLACES `.chezmoidata.yaml` `serverMonitor` (name -> host); empty = those defaults.
 - Grouper starts collapsed; `exclude_widgets: []` hides every child until the chevron is clicked.

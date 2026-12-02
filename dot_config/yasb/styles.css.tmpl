@@ -484,11 +484,11 @@
 .audio-visualizer-widget .audio-visualizer-canvas {
     -qproperty-fillbrush: linear-gradient(to top, #cba6f7, #f5c2e7);
 }
-/* --- Claude usage of clauth's accounts (custom widget; its popup is scripts/clauth-menu.ps1) --- */
-.clauth-widget:hover {
+/* --- Agents Usage: clauth's accounts (custom widget; its popup is scripts/clauth-menu.ps1) --- */
+.agents-usage:hover {
     background-color: var(--yasb-white-alpha-10);
 }
-.clauth-widget .label {
+.agents-usage .label {
     padding-left: 6px;
 }
 /* --- System cluster --- */
@@ -595,8 +595,8 @@
 .home-widget .icon { color: var(--lavender); }
 .komorebi-active-layout .label { color: var(--subtext1); }
 /* primary right: icon only */
-.clauth-widget .icon {
-    font-family: var(--icons-font-fallback); /* Material asterisk ~ Claude's starburst */
+.agents-usage .icon {
+    font-family: var(--icons-font-fallback); /* Material robot: the agents */
     color: var(--peach);
 }
 .open-meteo-widget .icon { color: var(--yellow); }

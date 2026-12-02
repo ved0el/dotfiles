@@ -42,7 +42,7 @@ bars:
       left: ["home","komorebi_active_layout","komorebi_workspaces","active_window"]
       # Centre: open apps, then the visualizer and the track title (both hide when nothing plays).
       center: ["taskbar","audio_visualizer","media"]
-      right: ["clauth","systray","open_meteo","language","clock","notifications","control_center"]
+      right: ["agents_usage","systray","open_meteo","language","clock","notifications","control_center"]
 
   secondary-bar:
     enabled: true
@@ -508,24 +508,25 @@ widgets:
         ease_min: 0.5
 
   # Claude Code plan usage — reads the local Claude Code OAuth token, no extra key.
-  # Claude usage of every account clauth manages (mise tool, cli_tools); it replaces yasb's own
-  # claude_usage widget, which sees only the signed-in account. Bar = the active account's 5-hour
-  # use and reset (∞ with no limit), right click = the 7-day window, left click = a popup with one
-  # tab per account (scripts/clauth-menu.ps1). scripts/clauth-status.ps1 reads `clauth status
-  # --json` (clauth's cached usage: no fetch, no quota) and keeps a copy for the popup; no clauth =
-  # no widget.
-  clauth:
+  # Agents Usage: the usage of every account clauth manages (mise tool, cli_tools); it replaces
+  # yasb's own claude_usage widget, which sees only the signed-in account. Bar = the active Claude
+  # account's 5-hour use and reset (∞ with no limit), right click = the 7-day window, hover = one
+  # line per account, left click = a popup with one tab per account (scripts/clauth-menu.ps1).
+  # scripts/clauth-status.ps1 reads `clauth status --json` (clauth's cached usage: no fetch, no
+  # quota) and keeps a copy for the popup; no clauth = no widget.
+  agents_usage:
     type: "yasb.custom.CustomWidget"
     options:
-      label: "<span class='icon'>󰛄</span> {data[label]}"
-      label_alt: "<span class='icon'>󰛄</span> {data[label_alt]}"
+      label: "<span class='icon'>󰚩</span> {data[label]}"
+      label_alt: "<span class='icon'>󰚩</span> {data[label_alt]}"
       label_placeholder: ""
-      class_name: "clauth-widget"
+      class_name: "agents-usage"
       tooltip: true
       tooltip_label: "{data[tooltip]}"
       exec_options:
         # yasb splits run_cmd on spaces and passes the pieces on as they are (quotes stay in), so no
-        # quoted path: pwsh joins the -Command pieces and expands $HOME itself.
+        # quoted path: pwsh joins the -Command pieces and expands $HOME itself. The script tells a
+        # click from this 60 s timer by the beat, so keep both in step if the interval changes.
         run_cmd: 'pwsh -NoLogo -NoProfile -NonInteractive -Command & $HOME/.config/yasb/scripts/clauth-status.ps1'
         run_interval: 60000
         return_format: "json"
@@ -533,8 +534,9 @@ widgets:
         use_shell: false
         encoding: "utf-8"
       callbacks:
-        # `exec` goes through cmd.exe (a console flashes); -WindowStyle Hidden hides pwsh's at once.
-        on_left: "exec pwsh -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command & $HOME/.config/yasb/scripts/clauth-menu.ps1"
+        # Not `exec`: that goes through cmd.exe and flashes a console. `exec_custom` reruns the
+        # script with no window, and a run off the timer's beat opens the popup.
+        on_left: "exec_custom"
         on_middle: "do_nothing"
         on_right: "toggle_label"
 
