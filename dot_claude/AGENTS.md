@@ -121,21 +121,18 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   one on with `claude plugin enable <id> --scope project` (writes its `.claude/settings.json`; `--scope local`
   for this user only): `enabledPlugins` merges per id and the project's value wins. Without `--scope` it would
   turn the plugin on at user level and the next apply would turn it off again.
-- **Dropped plugins (one-shot cleanup):** part 2 uninstalls the ecc, cloudflare and last30days plugins with their
-  marketplaces, unregisters the Windows `ecc-learn` task and deletes `~/.local/bin/ecc-learn` and
-  `~/.local/share/ecc-homunculus/config.json`; `modify_settings.json` unsets their keys. The rest of
-  `~/.local/share/ecc-homunculus/` (observations, instincts) is user data the template never deletes: delete it
-  by hand. Its observation deny rules in the settings template stay until every box has done so; delete the
-  cleanup blocks once every box has applied them. Only user-scope installs are removed (a project's own
-  install stays, and so does its marketplace); `claude plugin uninstall` also deletes that plugin's own data
-  folder under `~/.claude/plugins/data/`.
+- **Dropped plugins:** ecc, cloudflare and last30days are gone from the template and `modify_settings.json` unsets
+  their keys. The bootstrap no longer uninstalls them: a box that still has one runs `claude plugin uninstall <id>`
+  and `claude plugin marketplace remove <name>` by hand, and deletes `~/.local/bin/ecc-learn` (Windows: also the
+  `ecc-learn` task). `~/.local/share/ecc-homunculus/` (observations, instincts) is user data the template never
+  deletes: delete it by hand. Its observation deny rules in the settings template stay until every box has done so.
 - **Memory = agentmemory** (`agentmemory@agentmemory`, `dev_runtimes` only: its hooks + MCP bridge run
   `node`). The plugin is on (`true`) and runs without an LLM key: capture and search only, no
   compression or summaries. A box that wants compression sets a provider itself in
   `~/.agentmemory/.env`, never in the template. The server is registered only while the template
   says `true` (with `false`, part 2 stops and removes an existing logon task / systemd unit /
-  LaunchAgent). It replaced claude-mem (part 2 uninstalls `claude-mem@thedotmack` once; `~/.claude-mem/`
-  data is left alone). Two halves:
+  LaunchAgent). It replaced claude-mem (a box that still has `claude-mem@thedotmack` uninstalls it by
+  hand; `~/.claude-mem/` data is left alone). Two halves:
   - the **plugin** (hooks, MCP, skills) — marketplace install; `userConfig` URL/secret stay empty
     for the local server;
   - the **server** — mise `npm:@agentmemory/agentmemory` (`develop.toml.tmpl`, trust check excluded:
@@ -186,8 +183,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `~/.claude/skills/` is not chezmoi-managed, except `nvd-rules-review/` (`dot_claude/skills/`, below).
 - `skillOverrides` turns off unused `mattpocock/skills` entries: Matt's set is limited to
   development skills (plugin skills are not affected by it). A repo whose skills would ALL be
-  off is dropped instead (humanizer, find-skills, taste-skill; part 2 has a one-shot
-  `skills remove` for them).
+  off is dropped instead (humanizer, find-skills, taste-skill; a box that still has them
+  runs `skills remove -g` by hand).
 - Update skills by hand: `npx -y skills update -g -y`. Remove a skill with `skills remove -g`, never `rm`
   — the lock (`~/.agents/.skill-lock.json`) would make `update` restore it.
 

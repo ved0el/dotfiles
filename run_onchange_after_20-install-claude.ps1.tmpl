@@ -84,11 +84,6 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
   if ($havePlugin -notcontains '{{ $id }}') { Invoke-Step 'plugin install/disable {{ $id }}' { claude plugin install -y '{{ $id }}'; if ($LASTEXITCODE -eq 0) { claude plugin disable '{{ $id }}' --scope user } } }
 {{- end }}
 {{- end }}
-  # claude-mem was replaced by agentmemory: uninstall it + its marketplace (~/.claude-mem data stays).
-  # ponytail: one-shot cleanup; delete this block once every box has applied it.
-  if ($havePlugin -contains 'claude-mem@thedotmack') {
-    Invoke-Step 'claude-mem removal' { claude plugin uninstall claude-mem@thedotmack; if ($LASTEXITCODE -eq 0) { claude plugin marketplace remove thedotmack } }
-  }
 }
 
 # Agent skills from repos with no plugin marketplace — `skills` CLI, the official method in their
@@ -114,16 +109,6 @@ foreach ($entry in 'tt-a1i/archify:archify:archify', 'mattpocock/skills:*:ask-ma
   $repo, $spec, $anchor = $entry.Split(':')
   if (Test-Path (Join-Path $HOME ".claude\skills\$anchor")) { continue }
   Invoke-Step "skills $repo" { mise --cd $HOME exec -- npx -y skills add $repo --skill $spec --agent claude-code -g -y --copy }
-}
-
-# Retired skill repos (humanizer, find-skills, Leonxlnx/taste-skill) - see the .sh twin.
-# ponytail: one-shot cleanup; delete this block once every box has applied it.
-if ((Test-Path (Join-Path $HOME '.claude\skills\brandkit')) -or (Test-Path (Join-Path $HOME '.claude\skills\humanizer'))) {
-  $retired = @('humanizer', 'find-skills', 'brandkit', 'design-taste-frontend', 'design-taste-frontend-v1',
-               'full-output-enforcement', 'gpt-taste', 'high-end-visual-design', 'image-to-code',
-               'imagegen-frontend-mobile', 'imagegen-frontend-web', 'industrial-brutalist-ui',
-               'minimalist-ui', 'redesign-existing-projects', 'stitch-design-taste')
-  Invoke-Step 'skills cleanup' { mise --cd $HOME exec -- npx -y skills remove -g -y @retired }
 }
 
 {{ if index $settings.enabledPlugins "agentmemory@agentmemory" -}}
@@ -179,75 +164,6 @@ if (-not $cgHave) {
   Invoke-Step 'codegraph mcp' { claude mcp add-json --scope user codegraph $cgJson.Replace('"', '\"') }
 }
 {{ end -}}
-
-# Retired: the herdr TUI (herdr-server task, Claude hook) and the `claude remote-control` boot
-# server (claude-rc task). Guarded on existence, never on a profile key, so a box that changed its
-# profile still loses them; re-runs do nothing once they are gone. Nothing is stopped: the apply
-# may run inside a session the server holds, and the running server ends at the next reboot. The
-# hook goes through herdr's own uninstall (it edits ~/.claude/settings.json and deletes the
-# script), but only while herdr is NOT an active mise tool (a box that keeps the TUI keeps its
-# hook). The binary left PATH with the mise tool, so find it under mise's data dir, in a real
-# version folder: `latest`, `0`, `0.9` are junctions, which an sshd session won't follow
-# (`no_junction`). Never installs anything: `mise which` only reads; no binary = skip quietly.
-# This block stands alone (it uses only Invoke-Step, $HOME, $env:MISE_DATA_DIR): the acceptance
-# test runs it in a sandbox.
-# ponytail: one-shot cleanup; delete this block once every box has applied it.
-# >>> retired: herdr TUI, claude-rc
-foreach ($task in 'herdr-server', 'claude-rc') {
-  if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
-    Invoke-Step "retire $task task" { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction Stop }
-  }
-}
-if (Test-Path (Join-Path $HOME '.claude\hooks\herdr-agent-state.ps1')) {
-  $miseData = if ($env:MISE_DATA_DIR) { $env:MISE_DATA_DIR } else { Join-Path $HOME '.local\share\mise' }
-  $herdrExe = Get-ChildItem (Join-Path $miseData 'installs\herdr') -Directory -ErrorAction SilentlyContinue |
-    Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
-    ForEach-Object { Join-Path $_.FullName 'herdr.exe' } |
-    Where-Object { Test-Path $_ } | Select-Object -Last 1
-  if ($herdrExe) {
-    # Native exit code probed as the codegraph step does: under 'Stop', 5.1 turns redirected stderr into an error.
-    $herdrActive = & { $ErrorActionPreference = 'Continue'; mise --cd $HOME which herdr 2>&1 | Out-Null; $LASTEXITCODE -eq 0 }
-    if (-not $herdrActive) { Invoke-Step 'retire herdr claude hook' { & $herdrExe integration uninstall claude } }
-  }
-}
-# <<< retired
-
-# Dropped from the template: the ecc, cloudflare and last30days plugins (each with its marketplace),
-# the hourly ecc-learn task and its script and config. Guarded on existence, outside every profile
-# gate, and independent of claude being installed. The observation and instinct data under
-# ~/.local/share/ecc-homunculus stays: it is the user's.
-# This block stands alone (it uses only Invoke-Step, $HOME, PATH, claude): the acceptance test runs it in a sandbox.
-# ponytail: one-shot cleanup; delete this block once every box has applied it.
-# >>> retired: ecc, cloudflare, last30days
-if (Get-ScheduledTask -TaskName 'ecc-learn' -ErrorAction SilentlyContinue) {
-  Invoke-Step 'retire ecc-learn task' { Unregister-ScheduledTask -TaskName 'ecc-learn' -Confirm:$false -ErrorAction Stop }
-}
-foreach ($rel in '.local\bin\ecc-learn', '.local\share\ecc-homunculus\config.json') {
-  $file = Join-Path $HOME $rel
-  if (Test-Path $file) { Invoke-Step "retire $rel" { Remove-Item -LiteralPath $file -Force -ErrorAction Stop } }
-}
-if (Get-Command claude -ErrorAction SilentlyContinue) {
-  # The list holds installs of every scope; `uninstall` acts on user scope only. A failed read or a reply
-  # that is not a JSON array is a failed step and leaves the list empty (nothing is uninstalled). The
-  # array test is on the text: 5.1 ConvertFrom-Json returns nothing for `[]`. ForEach-Object unrolls the
-  # array 5.1 returns as one item.
-  $global:DropHave = @()
-  Invoke-Step 'read plugin list' {
-    $t = (claude plugin list --json | Out-String).Trim()
-    if ($global:LASTEXITCODE -ne 0) { return }
-    if ($t -notmatch '^\[') { Write-Host "not a JSON array: $t"; $global:LASTEXITCODE = 1; return }
-    $global:DropHave = @($t | ConvertFrom-Json | ForEach-Object { $_ })
-  }
-  $dropHave = $global:DropHave
-  foreach ($id in 'ecc@ecc', 'cloudflare@cloudflare', 'last30days@last30days-skill') {
-    if (-not @($dropHave | Where-Object { $_.id -eq $id -and $_.scope -eq 'user' })) { continue }
-    $elsewhere = @($dropHave | Where-Object { $_.id -eq $id -and $_.scope -ne 'user' }).Count
-    # The marketplace goes only after the uninstall succeeded (the exit code is the step's result) and
-    # while no project or local install of the plugin still uses it.
-    Invoke-Step "retire plugin $id" { claude plugin uninstall $id; if ($LASTEXITCODE -eq 0 -and -not $elsewhere) { claude plugin marketplace remove $id.Split('@')[1] } }
-  }
-}
-# <<< retired: ecc, cloudflare, last30days
 
 {{ if and .ssh_server .cli_tools -}}
 # ssh_server profile (opt-in per machine): herdr-core (`hc`) at logon (with autologon that is right after

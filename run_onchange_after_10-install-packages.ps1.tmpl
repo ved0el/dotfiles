@@ -325,13 +325,6 @@ if ($braveTodo) {
 }
 {{ end -}}
 
-# --- psmux retired (it was the multiplexer; herdr-core + herdr-app replaced it) ---
-# One-time cleanup on boxes that had it. ~/.psmux (old resurrect saves) stays: it's data.
-if (Get-ScheduledTask -TaskName 'psmux-restore' -ErrorAction SilentlyContinue) {
-  Invoke-Step 'retire psmux-restore task' { Unregister-ScheduledTask -TaskName 'psmux-restore' -Confirm:$false -ErrorAction Stop }
-}
-if (Test-Path (Join-Path $ScoopDir 'apps\psmux')) { Invoke-Step 'uninstall psmux' { scoop uninstall psmux } }
-
 # --- install tools/runtimes declared in ~/.config/mise/conf.d/*.toml ---
 # --cd $HOME: mise only auto-discovers the global conf.d/*.toml when CWD is inside the home
 # tree; chezmoi may run this script from elsewhere, so anchor it at $HOME or nothing installs.

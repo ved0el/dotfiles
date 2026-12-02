@@ -53,12 +53,6 @@ if command -v claude >/dev/null 2>&1; then
     { claude plugin install -y '{{ $id }}' && claude plugin disable '{{ $id }}' --scope user; } || fail "[claude] install or disable {{ $id }} failed"
 {{- end }}
 {{- end }}
-  # claude-mem was replaced by agentmemory: uninstall it + its marketplace (~/.claude-mem data stays).
-  # ponytail: one-shot cleanup; delete this block once every box has applied it.
-  if printf '%s' "$have_plugin" | grep -qF '"claude-mem@thedotmack"'; then
-    { claude plugin uninstall claude-mem@thedotmack && claude plugin marketplace remove thedotmack; } || \
-      fail "[claude] claude-mem removal failed"
-  fi
 fi
 
 # Agent skills from repos with no plugin marketplace — `skills` CLI, the official method in their
@@ -90,18 +84,6 @@ for _entry in tt-a1i/archify:archify:archify 'mattpocock/skills:*:ask-matt'; do
     fail "[skills] $_repo failed (needs node/npx from the dev_runtimes profile)"
 done
 unset _entry _repo _rest _spec _anchor
-
-# Retired skill repos (humanizer, find-skills, Leonxlnx/taste-skill): every skill they shipped
-# was switched off in skillOverrides, so they're gone. `skills remove` (not rm -rf) also drops
-# them from the CLI's lock, or a later `skills update` would bring them back. Anchor-guarded.
-# ponytail: one-shot cleanup; delete this block once every box has applied it.
-if [ -e "$HOME/.claude/skills/brandkit" ] || [ -e "$HOME/.claude/skills/humanizer" ]; then
-  mise --cd "$HOME" exec -- npx -y skills remove -g -y humanizer find-skills brandkit \
-    design-taste-frontend design-taste-frontend-v1 full-output-enforcement gpt-taste \
-    high-end-visual-design image-to-code imagegen-frontend-mobile imagegen-frontend-web \
-    industrial-brutalist-ui minimalist-ui redesign-existing-projects stitch-design-taste \
-    || fail "[skills] retired-skill cleanup failed"
-fi
 
 {{ if index $settings.enabledPlugins "agentmemory@agentmemory" -}}
 # agentmemory's server (the agentmemory plugin's hooks + MCP talk to it; mise tool in develop.toml.tmpl)
@@ -203,104 +185,6 @@ if command -v claude >/dev/null 2>&1; then
     fail "[codegraph] mcp add failed"
 fi
 {{ end -}}
-
-# Retired: the herdr TUI (herdr.service, Claude hook) and the `claude remote-control` boot server
-# (claude-rc.service). Guarded on existence, never on a profile key, so a box that changed its
-# profile still loses them; re-runs do nothing once they are gone. Nothing is stopped (no --now,
-# no kill): the apply may run inside a session the server holds, and the running server ends at
-# the next reboot. The hook goes through herdr's own uninstall (it edits ~/.claude/settings.json
-# and deletes the script), but only while herdr is NOT an active mise tool (a box that keeps the
-# TUI keeps its hook). The binary left PATH with the mise tool, so find it under mise's data dir
-# (`<version>/herdr` or `<version>/bin/herdr`, by backend). Never installs anything: `mise which`
-# only reads; no binary = skip quietly. A unit's default.target.wants link goes with its file
-# (a plain rm -f: with no systemd user session `disable` cannot remove it).
-# This block stands alone (it uses only fail, HOME, PATH, MISE_DATA_DIR, XDG_DATA_HOME): the
-# acceptance test runs it in a sandbox.
-# ponytail: one-shot cleanup; delete this block once every box has applied it.
-# >>> retired: herdr TUI, claude-rc
-{{ if eq .chezmoi.os "linux" -}}
-_dir="$HOME/.config/systemd/user"
-_reload=0
-for _u in herdr.service claude-rc.service; do
-  [ -e "$_dir/$_u" ] || continue
-  if systemctl --user show-environment >/dev/null 2>&1; then
-    systemctl --user disable "$_u" && rm -f "$_dir/$_u" "$_dir/default.target.wants/$_u" || fail "[retire] $_u removal failed"
-    _reload=1
-  else
-    rm -f "$_dir/$_u" "$_dir/default.target.wants/$_u" || fail "[retire] $_u removal failed"
-  fi
-done
-if [ "$_reload" = 1 ]; then systemctl --user daemon-reload || fail "[retire] daemon-reload failed"; fi
-unset _dir _reload _u
-{{ end -}}
-if [ -e "$HOME/.claude/hooks/herdr-agent-state.sh" ]; then
-  _md="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
-  _herdr=""
-  for _b in "$_md"/installs/herdr/*/herdr "$_md"/installs/herdr/*/bin/herdr; do
-    if [ -x "$_b" ]; then _herdr=$_b; fi
-  done
-  if [ -n "$_herdr" ] && ! mise --cd "$HOME" which herdr >/dev/null 2>&1; then
-    "$_herdr" integration uninstall claude || fail "[retire] herdr claude hook removal failed"
-  fi
-  unset _md _herdr _b
-fi
-# <<< retired
-
-# Dropped from the template: the ecc, cloudflare and last30days plugins (each with its marketplace),
-# the ecc-learn script and the observer config. Guarded on existence, outside every profile gate,
-# and independent of claude being installed. The observation and instinct data under
-# ~/.local/share/ecc-homunculus stays: it is the user's.
-# This block stands alone (it uses only fail, HOME, PATH, claude): the acceptance test runs it in a sandbox.
-# ponytail: one-shot cleanup; delete this block once every box has applied it.
-# >>> retired: ecc, cloudflare, last30days
-for _f in "$HOME/.local/bin/ecc-learn" "$HOME/.local/share/ecc-homunculus/config.json"; do
-  if [ -e "$_f" ]; then rm -f "$_f" || fail "[retire] $_f removal failed"; fi
-done
-if command -v claude >/dev/null 2>&1; then
-  # The list holds installs of every scope; `uninstall` acts on user scope only. A failed read or a
-  # reply that is not a JSON array fails the script and leaves _have empty (nothing is uninstalled).
-  # awk (POSIX only) turns the JSON into "<id> <scope>" lines: it counts nesting depth and takes
-  # "id" / "scope" only at the entry's own level (depth 2), whatever the key order and nested objects.
-  _have=
-  if ! _raw=$(claude plugin list --json); then
-    fail "[retire] claude plugin list failed"
-  else
-    _t=${_raw#"${_raw%%[![:space:]]*}"}
-    case $_t in
-      '['*) _have=$(printf '%s\n' "$_raw" | awk '
-        { buf = buf $0 "\n" }
-        END {
-          n = length(buf)
-          for (i = 1; i <= n; i++) {
-            c = substr(buf, i, 1)
-            if (ins) {
-              if (c == "\\") { tok = tok substr(buf, i + 1, 1); i++ }
-              else if (c == "\"") {
-                ins = 0
-                if (d == 2) { if (after) { if (key == "id") id = tok; else if (key == "scope") sc = tok; after = 0 } else key = tok }
-              } else tok = tok c
-            } else if (c == "\"") { ins = 1; tok = "" }
-            else if (c == "[" || c == "{") { d++; if (c == "{" && d == 2) { id = ""; sc = ""; after = 0 } }
-            else if (c == "]" || c == "}") { if (c == "}" && d == 2 && id != "") print id, sc; d--; if (d == 2) after = 0 }
-            else if (c == ":" && d == 2) after = 1
-            else if (c == "," && d == 2) after = 0
-          }
-        }') ;;
-      *) fail "[retire] claude plugin list did not print a JSON array" ;;
-    esac
-  fi
-  for _id in ecc@ecc cloudflare@cloudflare last30days@last30days-skill; do
-    printf '%s\n' "$_have" | grep -qxF "$_id user" || continue
-    _elsewhere=$(printf '%s\n' "$_have" | grep -F "$_id " | grep -vxF "$_id user" || true)
-    # The marketplace goes only after the uninstall succeeded and while no project or local install
-    # of the plugin still uses it.
-    if ! claude plugin uninstall "$_id"; then fail "[retire] $_id removal failed"; continue; fi
-    if [ -z "$_elsewhere" ]; then claude plugin marketplace remove "${_id#*@}" || fail "[retire] $_id marketplace removal failed"; fi
-  done
-  unset _raw _t _have _id _elsewhere
-fi
-unset _f
-# <<< retired: ecc, cloudflare, last30days
 
 {{ if and .ssh_server .cli_tools (eq .chezmoi.os "linux") -}}
 # ssh_server profile (Linux, opt-in per machine): herdr-core (`hc`) starts at boot. Nothing else comes
