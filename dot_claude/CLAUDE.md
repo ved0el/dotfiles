@@ -48,6 +48,10 @@ Apply in every project; a project's own `AGENTS.md` / `CLAUDE.md` wins where it 
   SemVer 2.0.0 (unless the changelog is generated from commits); doc comments in the language's
   own format; skills in the Agent Skills format (`SKILL.md`, `name` = its folder, `description` =
   what it does and when to use it).
+- **Versions move only in a release:** never raise a version with each commit or each push. The
+  owner decides when changes are worth a release (a feature, a breaking change, a fix users need
+  now); smaller changes wait for the next one, and the release takes the SemVer step its commits
+  since the last release call for.
 - **`AGENTS.md` is a project's instruction file:** add a `CLAUDE.md` only for Claude-specific
   content, with `@AGENTS.md` first. A part with rules of its own gets a nested `AGENTS.md`; each
   rule lives in one place.
