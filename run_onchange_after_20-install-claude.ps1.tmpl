@@ -105,7 +105,7 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
 # which this bootstrap never takes). npx is mise's node, so skills belong to the `dev_runtimes` profile
 # (hence `mise exec`, same as rtk above).
 {{ if .dev_runtimes -}}
-foreach ($entry in 'tt-a1i/archify:archify:archify', 'mattpocock/skills:*:ask-matt') {
+foreach ($entry in 'tt-a1i/archify:archify:archify') {
   $repo, $spec, $anchor = $entry.Split(':')
   if (Test-Path (Join-Path $HOME ".claude\skills\$anchor")) { continue }
   Invoke-Step "skills $repo" { mise --cd $HOME exec -- npx -y skills add $repo --skill $spec --agent claude-code -g -y --copy }

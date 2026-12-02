@@ -75,7 +75,7 @@ fi
 # which this bootstrap never takes). npx comes from mise's node, so skills belong to the
 # `dev_runtimes` profile; try PATH, then mise, then warn.
 {{ if .dev_runtimes -}}
-for _entry in tt-a1i/archify:archify:archify 'mattpocock/skills:*:ask-matt'; do
+for _entry in tt-a1i/archify:archify:archify; do
   _repo="${_entry%%:*}"; _rest="${_entry#*:}"; _spec="${_rest%:*}"; _anchor="${_rest##*:}"
   if [ -e "$HOME/.claude/skills/$_anchor" ]; then continue; fi
   { command -v npx >/dev/null 2>&1 && \

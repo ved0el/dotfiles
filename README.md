@@ -66,7 +66,7 @@ existing scoop/mise elsewhere is kept, not moved.
 |---|---|---|
 | base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins |
 | **cli_tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, clauth, vivid, …), delta and the global hooks for git |
-| **dev_runtimes** | off | language runtimes via mise (`conf.d/develop.toml.tmpl`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
+| **dev_runtimes** | off | language runtimes via mise (`conf.d/develop.toml.tmpl`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude's `session-report` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
 | **gui_apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
 | **tiling** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
 | **ssh_server** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes: `hc server start` at boot (herdr-core: what herdr-app and `hc ls`/`hc attach` connect to; hc comes from its official installer on every `cli_tools` box) — Linux: systemd user unit + linger · Windows: logon task (needs autologon; the console is locked right after it). After a reboot nothing else comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). The herdr TUI and `claude remote-control` are retired and the bootstrap does not clean up after them: a box that still has their tasks or units, or herdr's Claude hook, removes them by hand (`AGENTS.md` -> Windows). A box that wants the herdr TUI adds it to its own mise config (`mise use -g herdr`) and installs its Claude hook itself (`herdr integration install claude`) |
@@ -119,9 +119,11 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   stores, agentmemory observations, Brave/Zen/agent profiles) are denied to Read/Edit.
 - **Other agents:** this repo does not install or manage Codex or Grok Build. Install one by hand with
   its vendor's installer and sign in yourself; their homes (`~/.codex`, `~/.grok`) are denied to Claude.
-- **Plugins:** superpowers, impeccable and frontend-design are installed but off at user level
-  (`enabledPlugins` `false`). A project that wants one turns it on in its own settings:
-  `claude plugin enable <id> --scope project` run in that project.
+- **Plugins:** from Anthropic's official marketplace where one exists: Matt Pocock's skills
+  (`mattpocock-skills`, the whole set on), frontend-design, claude-md-management, security-guidance,
+  the TypeScript language server and, with `dev_runtimes`, session-report. superpowers and impeccable
+  are installed but off at user level (`enabledPlugins` `false`). A project that wants one turns it
+  on in its own settings: `claude plugin enable <id> --scope project` run in that project.
 - **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
   Update by hand inside Claude: `claude plugin marketplace update`, then `claude plugin update <id>`.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: how sessions hand work

@@ -36,9 +36,12 @@
      must be unset here. claude-mem -> agentmemory; psmux's SessionEnd hook (statusline.ps1
      -SessionEnd, the only SessionEnd entry we ever shipped) -> herdr; the ecc, cloudflare and
      last30days plugins, their marketplaces and the ECC_* env keys were dropped (the template's
-     deniedMcpServers list replaces the live one, so its ecc entry goes with it).
+     deniedMcpServers list replaces the live one, so its ecc entry goes with it). The skillOverrides
+     entries switched parts of Matt Pocock's skill set off, which broke the flows that call them; the
+     set is now a plugin and all of it is on.
      ponytail: one-shot; delete once every box has applied it. */ -}}
 {{- $retired := dict
+      "skillOverrides" (list "chief-of-staff" "code-review" "diagnosing-bugs" "domain-modeling" "git-guardrails-claude-code" "loop-me" "migrate-to-shoehorn" "prototype" "research" "scaffold-exercises" "setup-pre-commit" "tdd" "teach" "to-questionnaire" "wait-what" "wizard" "writing-beats" "writing-for-agents" "writing-fragments" "writing-shape")
       "hooks" (list "SessionEnd")
       "env" (list "CLAUDE_MEM_CONTEXT_SHOW_TERMINAL_OUTPUT" "CLAUDE_MEM_WELCOME_HINT_ENABLED" "CLAUDE_MEM_TELEMETRY" "CLAUDE_MEM_TELEMETRY_ERRORS" "ECC_HOOK_PROFILE" "ECC_GATEGUARD" "ECC_INSTINCT_CONFIDENCE_THRESHOLD")
       "enabledPlugins" (list "claude-mem@thedotmack" "ecc@ecc" "cloudflare@cloudflare" "last30days@last30days-skill")

@@ -118,10 +118,24 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   say `false`, so part 2 runs `claude plugin disable <id> --scope user` right after installing a `false` plugin (a plugin
   already installed gets no call; a failure of either call fails the step). To remove a plugin, delete its
   line AND `claude plugin uninstall` it.
-- **superpowers, impeccable and frontend-design are off at user level** (`false`, still installed). A project turns
+- **superpowers and impeccable are off at user level** (`false`, still installed). A project turns
   one on with `claude plugin enable <id> --scope project` (writes its `.claude/settings.json`; `--scope local`
   for this user only): `enabledPlugins` merges per id and the project's value wins. Without `--scope` it would
-  turn the plugin on at user level and the next apply would turn it off again.
+  turn the plugin on at user level and the next apply would turn it off again. A plugin no box needs at user
+  level (`claude-security`, `microsoft-docs`, `code-modernization`, `plugin-dev`) is installed in the project
+  that wants it: `claude plugin install <id>@claude-plugins-official --scope project`.
+- **Matt Pocock's skills = `mattpocock-skills@claude-plugins-official`**, all on, every box (markdown only).
+  Its skills are namespaced (`/mattpocock-skills:tdd`), so none takes a built-in name: the old `npx skills`
+  copy's bare `code-review` hid Claude Code's own `/code-review`. Keep or drop the set whole: its flows call
+  each other (`implement` -> `tdd`, `code-review`; `grill-with-docs` -> `grilling`, `domain-modeling`), and
+  switching single skills off broke them. A box that still has the `npx` copy removes the skills the plugin
+  ships: `npx -y skills remove -g -y ask-matt code-review codebase-design diagnosing-bugs domain-modeling
+  grill-me grill-with-docs grilling handoff implement implement-spec improve-codebase-architecture pr
+  prototype research retro setup-matt-pocock-skills tdd teach to-questionnaire to-spec to-tickets triage
+  wait-what wayfinder wizard writing-for-agents`. The skills Matt keeps outside the plugin (his
+  in-progress and misc folders) are not installed by the bootstrap.
+- **`session-report`** (an HTML report of where the tokens went: projects, skills, subagents, prompts) is a
+  `dev_runtimes` plugin: its analyzer runs on `node`.
 - **Dropped plugins:** ecc, cloudflare and last30days are gone from the template and `modify_settings.json` unsets
   their keys. The bootstrap no longer uninstalls them: a box that still has one runs `claude plugin uninstall <id>`
   and `claude plugin marketplace remove <name>` by hand, and deletes `~/.local/bin/ecc-learn` (Windows: also the
@@ -173,7 +187,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - Overlapping skills: keep the standard/official one (no `document-skills`; the claude.ai-synced
   `anthropic-skills:*` cover it).
 - Repos with no marketplace are `repo:skillspec:anchor` triples in part 2:
-  `tt-a1i/archify:archify:archify`, `mattpocock/skills:*:ask-matt`.
+  `tt-a1i/archify:archify:archify`. A repo that gains a plugin in Anthropic's marketplace moves there.
   - `skillspec` = the `--skill` value (`*` tracks upstream; pinned names rot).
   - `anchor` = the `~/.claude/skills/<dir>` whose presence means "done"; `rm -rf` it to reinstall.
 - `npx -y skills add <repo> --skill <spec> --agent claude-code -g -y --copy` — every flag is
@@ -182,10 +196,10 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - npx is mise's node, so skills are part of the **`dev_runtimes` profile** (template-gated in both
   part 2s); on Unix the step tries PATH → `mise exec` → warn, on Windows a failure fails part 2.
   `~/.claude/skills/` is not chezmoi-managed.
-- `skillOverrides` turns off unused `mattpocock/skills` entries: Matt's set is limited to
-  development skills (plugin skills are not affected by it). A repo whose skills would ALL be
-  off is dropped instead (humanizer, find-skills, taste-skill; a box that still has them
-  runs `skills remove -g` by hand).
+- No `skillOverrides` in the template: a skill set is judged by what it does and kept or dropped
+  whole, not by how often it was used (its skills call each other), and the setting does not reach
+  plugin skills. A repo whose skills are not wanted is dropped (humanizer, find-skills, taste-skill;
+  a box that still has them runs `skills remove -g` by hand).
 - Update skills by hand: `npx -y skills update -g -y`. Remove a skill with `skills remove -g`, never `rm`
   — the lock (`~/.agents/.skill-lock.json`) would make `update` restore it.
 
