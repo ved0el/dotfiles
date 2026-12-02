@@ -77,6 +77,12 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
   exists), right = Windows Notification Center. Its `default` icon (`EA8F`) is reused in the empty
   menu, which the wiki CSS draws with a Nerd font — overridden to Segoe.
 - Taskbar `monitor_exclusive: true`: each bar lists only the windows on its own monitor.
+- `clauth` (custom widget, primary bar): `scripts/clauth-status.ps1` turns `clauth status --json`
+  (clauth's cached usage: no fetch, no quota) into one JSON object (`label` = each Claude profile's
+  5h use, `label_alt` = 7d, `tooltip` = every window with its local reset); no clauth or an error =
+  no output, and `hide_empty` hides the widget. Left = 5h/7d, middle = refresh, right = clauth's TUI.
+  A custom widget's `run_cmd` is split on spaces and each piece passed as it is (quotes stay in the
+  argument), so it holds no quoted path: `pwsh ... -Command & $HOME/...` lets pwsh expand the home.
 - `server_monitor` hosts = the box's prompted string `server_monitor_sites` (`Name=host, ...`), which
   REPLACES `.chezmoidata.yaml` `serverMonitor` (name -> host); empty = those defaults.
 - Grouper starts collapsed; `exclude_widgets: []` hides every child until the chevron is clicked.

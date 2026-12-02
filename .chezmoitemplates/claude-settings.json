@@ -214,6 +214,8 @@
       "Edit(~/.codex/**)",
       "Read(~/.grok/**)",
       "Edit(~/.grok/**)",
+      "Read(~/.clauth/**)",
+      "Edit(~/.clauth/**)",
       "Read(~/.agentmemory/**)",
       "Edit(~/.agentmemory/**)",
       "Read(~/AppData/Roaming/agentmemory/**)",

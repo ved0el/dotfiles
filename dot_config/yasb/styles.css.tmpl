@@ -484,6 +484,13 @@
 .audio-visualizer-widget .audio-visualizer-canvas {
     -qproperty-fillbrush: linear-gradient(to top, #cba6f7, #f5c2e7);
 }
+/* --- clauth accounts (custom widget, scripts/clauth-status.ps1) --- */
+.clauth-widget:hover {
+    background-color: var(--yasb-white-alpha-10);
+}
+.clauth-widget .label {
+    padding-left: 6px;
+}
 /* --- Claude usage island --- */
 .claude-usage:hover {
     background-color: var(--yasb-white-alpha-10);
@@ -607,6 +614,7 @@
     font-family: var(--icons-font-fallback); /* Material asterisk ~ Claude's starburst */
     color: var(--peach);
 }
+.clauth-widget .icon { color: var(--mauve); }
 .open-meteo-widget .icon { color: var(--yellow); }
 .language-widget .icon { color: var(--teal); }
 .notification-widget .icon { color: var(--pink); }

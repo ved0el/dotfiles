@@ -40,6 +40,13 @@ ripgrep = "latest"
 # accessibility tree (github = prebuilt, all 3 OSes; mise's bundled aqua registry lacks it). No app allowlist of its own, so the guard
 # is Claude's permission prompt + the rules in ~/.claude/rules/desktop.md.
 "github:vercel-labs/agent-desktop" = "latest"
+# clauth (uwuclxdy/clauth): launcher and account manager for Claude Code (and Codex): several
+# accounts as profiles, their usage, switching, delegating a task to another account. github =
+# prebuilt binary; its releases have no Linux ARM build, so a Pi goes without. On Windows the
+# yasb bar shows each account's use from it (dot_config/yasb/scripts/clauth-status.ps1).
+{{ if not (and (eq .chezmoi.os "linux") (ne .chezmoi.arch "amd64")) -}}
+"github:uwuclxdy/clauth" = "latest"
+{{ end -}}
 # herdr-core (`hc`) is NOT here: the bootstrap runs its official installer (see AGENTS.md).
 sd = "latest"
 # vivid: generates LS_COLORS. github backend = prebuilt binary (cross-platform), not the

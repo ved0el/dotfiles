@@ -29,7 +29,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   auto mode's safety check, and **rtk's hook returns `allow` for any command an allow rule matches**
   (with `Bash(git:*)` it auto-ran `git push --force`). No file-content readers either (rg, fd,
   bat, cat, head, jq, yq, …): the Read/Edit secret-path denies (`~/.ssh`, `.env*`, gh/Claude
-  tokens, Codex/Grok/agentmemory/ECC-observation/Mailspring/Beeper data, cloud and package-manager
+  tokens, Codex/Grok/clauth/agentmemory/ECC-observation/Mailspring/Beeper data, cloud and package-manager
   credentials, Windows credential stores, Brave/Zen/agent-browser data) don't cover the shell. `~/.noovado` and the
   transcripts are NOT denied: `nvd-rates` and `nvd-rules-review` read them. So: git/gh/mise/codegraph as
   read-only SUBCOMMANDS (`git status`, `gh pr view`, `mise ls`, `codegraph explore`, …), `ls`/`wc`/

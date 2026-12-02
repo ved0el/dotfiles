@@ -42,7 +42,7 @@ bars:
       left: ["home","komorebi_active_layout","komorebi_workspaces","active_window"]
       # Centre: open apps, then the visualizer and the track title (both hide when nothing plays).
       center: ["taskbar","audio_visualizer","media"]
-      right: ["claude_usage","systray","open_meteo","language","clock","notifications","control_center"]
+      right: ["clauth","claude_usage","systray","open_meteo","language","clock","notifications","control_center"]
 
   secondary-bar:
     enabled: true
@@ -508,6 +508,32 @@ widgets:
         ease_min: 0.5
 
   # Claude Code plan usage — reads the local Claude Code OAuth token, no extra key.
+  # The Claude accounts clauth manages (mise tool, cli_tools): each one's 5-hour use, 7-day on a
+  # click, every window with its local reset time in the tooltip. scripts/clauth-status.ps1 reads
+  # `clauth status --json` (clauth's cached usage: no fetch, no quota); no clauth = no widget.
+  clauth:
+    type: "yasb.custom.CustomWidget"
+    options:
+      label: "<span class='icon'></span> {data[label]}"
+      label_alt: "<span class='icon'></span> {data[label_alt]}"
+      label_placeholder: ""
+      class_name: "clauth-widget"
+      tooltip: true
+      tooltip_label: "{data[tooltip]}"
+      exec_options:
+        # yasb splits run_cmd on spaces and passes the pieces on as they are (quotes stay in), so no
+        # quoted path: pwsh joins the -Command pieces and expands $HOME itself.
+        run_cmd: 'pwsh -NoLogo -NoProfile -NonInteractive -Command & $HOME/.config/yasb/scripts/clauth-status.ps1'
+        run_interval: 60000
+        return_format: "json"
+        hide_empty: true
+        use_shell: false
+        encoding: "utf-8"
+      callbacks:
+        on_left: "toggle_label"
+        on_middle: "exec_custom"
+        on_right: "exec cmd.exe /c start clauth"
+
   claude_usage:
     type: "yasb.claude_usage.ClaudeUsageWidget"
     options:

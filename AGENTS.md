@@ -117,6 +117,9 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - **agent-browser** = the agents' browser tool (mise `aqua:`): read `dot_agent-browser/AGENTS.md`.
 - **agent-desktop** = the agents' desktop-app tool (mise `github:`; aqua registry lacks it). No
   policy file: NEVER auto-allow it (hook-enforced); its app rules are in `dot_claude/rules/desktop.md`.
+- **clauth** = the Claude Code account manager (profiles, usage, switching; mise `github:`, `cli_tools`; its
+  releases have no Linux ARM build, so the tool list skips it there). Its profiles and logins are
+  machine-local (`~/.clauth`, which holds every account's credentials: denied to Claude's Read/Edit), never managed. The yasb bar shows them: `dot_config/yasb/AGENTS.md`.
 - **Codex CLI and Grok Build: the bootstrap installs no other agent.** A box that wants one installs
   it by hand with the vendor installer (never mise, never npm) and signs in itself; the homes
   `~/.codex` and `~/.grok` hold the tokens and are denied to Claude (Read/Edit).
