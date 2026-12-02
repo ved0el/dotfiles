@@ -2,7 +2,7 @@
 # windows (bar, percentage, reset). No token counts: clauth reports none by day or week (only a live
 # rate). Catppuccin Mocha like the rest of the bar, in the layout of its other popups: acrylic,
 # 16px gutters, hairline dividers, Segoe UI / Segoe Fluent Icons, a segmented tab row, the accent
-# (blue) for the selected tab, a green dot for the active account, yellow / red for high use.
+# (blue) for the selected tab, a green tick for the active account, yellow / red for high use.
 #
 # It stays resident, hidden, so a click shows it at once: clauth-status.ps1 starts it (hidden, on
 # its timer run) and, on a click, sets the named event `Local\AgentsUsageToggle`, which shows or
@@ -169,7 +169,7 @@ function Render {
         $script:selected = (@($profiles | Where-Object { $_.active -and $_.harness -eq 'claude' }) + $profiles)[0].name
     }
 
-    # One tab per account; the active Claude account carries a green dot.
+    # One tab per account; the active Claude account carries a green tick.
     $seg = [Windows.Controls.Border]::new()
     $seg.Background = $m.mantle; $seg.BorderBrush = $m.surface0; $seg.BorderThickness = 1
     $seg.CornerRadius = 6; $seg.Padding = 2
@@ -182,10 +182,10 @@ function Render {
         $t.TextTrimming = 'CharacterEllipsis'
         $row = [Windows.Controls.StackPanel]::new(); $row.Orientation = 'Horizontal'; $row.HorizontalAlignment = 'Center'
         if ($p.active -and $p.harness -eq 'claude') {
-            # The active account: a green dot before its name, ringed dark on the selected (blue) tab.
-            $ck = [Windows.Shapes.Ellipse]::new(); $ck.Width = 7; $ck.Height = 7; $ck.Fill = $m.green
-            if ($on) { $ck.Stroke = $m.crust; $ck.StrokeThickness = 1.5; $ck.Width = 9; $ck.Height = 9 }
-            $ck.Margin = '0,0,6,0'; $ck.VerticalAlignment = 'Center'
+            # The active account: a green tick before its name (dark on the selected, blue tab).
+            $ck = [Windows.Controls.TextBlock]::new(); $ck.Text = [string][char]0xE73E; $ck.FontFamily = $icons
+            $ck.FontSize = 11; $ck.Margin = '0,1,5,0'; $ck.VerticalAlignment = 'Center'
+            $ck.Foreground = if ($on) { $m.crust } else { $m.green }
             [void]$row.Children.Add($ck)
         }
         [void]$row.Children.Add($t); $tab.Child = $row

@@ -89,9 +89,11 @@ try {
         $isActive = $q.active -and $q.harness -eq 'claude'
         $check = if ($isActive) { "<span style='color:#a6e3a1'>&#x25CF;</span>" } else { '' }
         $h5 = Get-Cell $q '5h'; $h7 = Get-Cell $q '7d'
+        # One cell per item, so each column lines up: window label, use (right-aligned), reset.
+        $dim = " style='color:#a6adc8'"
         '<tr><td>' + $check + '</td><td><b>' + (& $enc $q.name) + '</b></td>' +
-        "<td align='right'>5h " + (& $enc $h5[0]) + "</td><td style='color:#a6adc8'>" + (& $enc $h5[1]) + '</td>' +
-        "<td align='right'>7d " + (& $enc $h7[0]) + "</td><td style='color:#a6adc8'>" + (& $enc $h7[1]) + '</td></tr>'
+        "<td$dim>5h</td><td align='right'>" + (& $enc $h5[0]) + "</td><td$dim>" + (& $enc $h5[1]) + '</td>' +
+        "<td$dim>&nbsp;7d</td><td align='right'>" + (& $enc $h7[0]) + "</td><td$dim>" + (& $enc $h7[1]) + '</td></tr>'
     }
     $tip = "<table cellspacing='0' cellpadding='3'>" + ($rows -join '') + '</table>'
     $out = [ordered]@{
