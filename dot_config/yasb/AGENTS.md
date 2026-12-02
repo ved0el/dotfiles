@@ -27,7 +27,7 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
 ## Fonts & icons
 - Text: `Segoe UI Variable`, then `Noto Sans JP` (Japanese), then `Segoe UI`.
 - Icons: **Segoe Fluent Icons** (native set). Nerd Font only where Segoe has no glyph: komorebi
-  layouts, notification-menu buttons, whkd special keys, the Agents Usage robot (`U+F06A9`) — via
+  layouts, notification-menu buttons, whkd special keys, Claude's asterisk (`U+F06C4`) — via
   `--icons-font-fallback: "JetBrainsMono Nerd Font Propo"` (scoop `JetBrainsMono-NF-Propo`, in the
   bootstrap). Propo = each glyph advances by its ink, so no clipping and no min-width hacks.
 - Qt matches the FULL family name only: `JetBrainsMono NFP` / `NF` / `Nerd Font Mono` silently
@@ -78,15 +78,20 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
   sees only the signed-in account and polls a rate-limited endpoint. `scripts/clauth-status.ps1`
   reads `clauth status --json` (clauth's cached usage: no fetch, no quota), keeps a copy in
   `~/.local/state/clauth-widget/` and prints `label` (the active Claude account's 5h use + reset;
-  `∞` with no limit), `label_alt` (7d) and `tooltip` (one line per account). No clauth or an error =
-  no output, and `hide_empty` hides the widget. Right = 5h/7d, middle = nothing, left = the popup
-  `scripts/clauth-menu.ps1` (a WPF window: one tab per account, Catppuccin Mocha). clauth has no
-  token totals by day or week, so the popup shows none.
+  `∞` with no limit), `label_alt` (7d) and `tooltip` (an HTML table, one row per account, a green
+  dot for the active one: Qt draws a tooltip that starts with a tag as rich text). No clauth or an
+  error = no output, and `hide_empty` hides the widget. Right = 5h/7d, middle = nothing, left = the
+  popup `scripts/clauth-menu.ps1` (a WPF window: one tab per account, Catppuccin Mocha). clauth has
+  no token totals by day or week, so the popup shows none.
 - An `exec` callback runs through cmd.exe and flashes a console, so the left click is `exec_custom`:
   it reruns the status script with no window, and the script tells a click from the 60 s timer by
-  the beat (runs 57 s apart or a yasb under 15 s old = timer; keep the interval in step). A click
-  opens the popup with `Start-Process -WindowStyle Hidden`, or closes the open one by the PID it
-  left (the bar never takes the focus, so the popup does not see that click).
+  the beat (runs 57 s apart or a yasb under 15 s old = timer; keep the interval in step).
+- The popup stays resident and hidden (one per session, mutex `Local\AgentsUsageMenu`), so a click
+  shows it at once: a timer run starts it (`Start-Process -WindowStyle Hidden`) when it is not
+  running, a click sets the event `Local\AgentsUsageToggle`, which shows or hides it (the bar never
+  takes the focus, so the popup does not see that click). It opens on the status script's copy and
+  redraws from a background `clauth status --json`. A newer script on disk takes over at the next
+  click; the first show of a fresh process takes about a second.
 - A custom widget's `run_cmd` is split on spaces and each piece passed as it is (quotes stay in the
   argument), so it holds no quoted path: `pwsh ... -Command & $HOME/...` lets pwsh expand the home.
 - `server_monitor` hosts = the box's prompted string `server_monitor_sites` (`Name=host, ...`), which

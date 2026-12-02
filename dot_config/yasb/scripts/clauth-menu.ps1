@@ -1,21 +1,31 @@
-# Popup of the yasb `agents_usage` widget (left click; clauth-status.ps1 starts it): one tab per
-# account clauth manages, each with its usage windows (bar, percentage, reset). No token counts:
-# clauth reports none by day or week (only a live rate). Catppuccin Mocha like the rest of the bar,
-# in the layout of its other popups: acrylic, 16px gutters, hairline dividers, Segoe UI / Segoe
-# Fluent Icons, a segmented tab row, the accent (blue) for the active choice, yellow / red for
-# high use. Data: the copy clauth-status.ps1 keeps (instant), refreshed from `clauth status
-# --json` (clauth's cache: no fetch, no quota) by the header's refresh button. Closes when it
-# loses focus or on Esc (and records when, so that click does not reopen it), or on a second click
-# on the widget (clauth-status.ps1 stops it by the PID it leaves).
+# Popup of the yasb `agents_usage` widget: one tab per account clauth manages, each with its usage
+# windows (bar, percentage, reset). No token counts: clauth reports none by day or week (only a live
+# rate). Catppuccin Mocha like the rest of the bar, in the layout of its other popups: acrylic,
+# 16px gutters, hairline dividers, Segoe UI / Segoe Fluent Icons, a segmented tab row, the accent
+# (blue) for the selected tab, a green dot for the active account, yellow / red for high use.
+#
+# It stays resident, hidden, so a click shows it at once: clauth-status.ps1 starts it (hidden, on
+# its timer run) and, on a click, sets the named event `Local\AgentsUsageToggle`, which shows or
+# hides it. It shows the copy clauth-status.ps1 keeps, then reads `clauth status --json` (clauth's
+# cache: no fetch, no quota) in the background and redraws. It hides on Esc or when it loses the
+# focus (a click on the bar does not take it; that click toggles it instead). A newer copy of this
+# file on disk makes it hand over to a fresh process at the next click. -ShowNow shows it at start.
+param([switch]$ShowNow)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
+# One resident per user session.
+$created = $false
+$mutex = [Threading.Mutex]::new($true, 'Local\AgentsUsageMenu', [ref]$created)
+$toggle = [Threading.EventWaitHandle]::new($false, 'AutoReset', 'Local\AgentsUsageToggle')
+if (-not $created) {
+    if ($ShowNow) { [void]$toggle.Set() }
+    exit 0
+}
+$started = (Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc
+
 $state = Join-Path $HOME '.local/state/clauth-widget'
 $cache = Join-Path $state 'status.json'
-$closed = Join-Path $state 'menu-closed'
-# A second click on the widget closes this popup through its PID (the bar never takes the focus).
-[void][IO.Directory]::CreateDirectory($state)
-[IO.File]::WriteAllText((Join-Path $state 'menu-pid'), "$PID")
 
 Add-Type -Namespace ClauthMenu -Name Dwm -MemberDefinition @'
 [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -40,7 +50,7 @@ $m = @{
     mantle = Brush '#181825'; crust = Brush '#11111B'
     surface0 = Brush '#313244'; surface1 = Brush '#45475A'
     overlay1 = Brush '#7F849C'; subtext0 = Brush '#A6ADC8'; text = Brush '#CDD6F4'
-    blue = Brush '#89B4FA'; yellow = Brush '#F9E2AF'; red = Brush '#F38BA8'; peach = Brush '#FAB387'
+    blue = Brush '#89B4FA'; yellow = Brush '#F9E2AF'; red = Brush '#F38BA8'; green = Brush '#A6E3A1'
 }
 $clear = [Windows.Media.Brushes]::Transparent
 $ui = [Windows.Media.FontFamily]::new('Segoe UI')
@@ -113,7 +123,7 @@ function New-Section($w) {
 # --- window ----------------------------------------------------------------------------------
 $win = [Windows.Window]::new()
 $win.WindowStyle = 'None'; $win.ResizeMode = 'NoResize'; $win.ShowInTaskbar = $false; $win.Topmost = $true
-$win.SizeToContent = 'Height'; $win.Width = 360; $win.Background = $clear
+$win.SizeToContent = 'Height'; $win.Width = 360; $win.Background = $clear; $win.Title = 'Agents Usage'
 $win.WindowStartupLocation = 'Manual'; $win.Left = -10000; $win.Top = -10000
 $root = [Windows.Controls.Border]::new(); $root.Background = $m.base
 $win.Content = $root
@@ -144,7 +154,7 @@ function New-IconButton($glyph, $tip, $onClick) {
 function Render {
     $body.Children.Clear()
     $head = [Windows.Controls.DockPanel]::new()
-    $btn = New-IconButton ([string][char]0xE72C) 'Refresh' { $s = Read-Status -Live; if ($s) { $script:status = $s }; Render }
+    $btn = New-IconButton ([string][char]0xE72C) 'Refresh' { Start-LiveRead }
     [Windows.Controls.DockPanel]::SetDock($btn, 'Right'); [void]$head.Children.Add($btn)
     $title = Text 'Agents Usage' 14 $m.text -Bold; $title.VerticalAlignment = 'Center'
     [void]$head.Children.Add($title)
@@ -159,7 +169,7 @@ function Render {
         $script:selected = (@($profiles | Where-Object { $_.active -and $_.harness -eq 'claude' }) + $profiles)[0].name
     }
 
-    # One tab per account; the active Claude account carries a dot.
+    # One tab per account; the active Claude account carries a green dot.
     $seg = [Windows.Controls.Border]::new()
     $seg.Background = $m.mantle; $seg.BorderBrush = $m.surface0; $seg.BorderThickness = 1
     $seg.CornerRadius = 6; $seg.Padding = 2
@@ -168,9 +178,17 @@ function Render {
         $on = $p.name -eq $script:selected
         $tab = [Windows.Controls.Border]::new(); $tab.CornerRadius = 4; $tab.Padding = '6,4,6,4'; $tab.Cursor = 'Hand'
         $tab.Background = if ($on) { $m.blue } else { $clear }
-        $label = $p.name + $(if ($p.active -and $p.harness -eq 'claude') { ' ' + [char]0x25CF })
-        $t = Text $label 12 $(if ($on) { $m.crust } else { $m.subtext0 }) -Bold
-        $t.HorizontalAlignment = 'Center'; $t.TextTrimming = 'CharacterEllipsis'; $tab.Child = $t
+        $t = Text $p.name 12 $(if ($on) { $m.crust } else { $m.subtext0 }) -Bold
+        $t.TextTrimming = 'CharacterEllipsis'
+        $row = [Windows.Controls.StackPanel]::new(); $row.Orientation = 'Horizontal'; $row.HorizontalAlignment = 'Center'
+        if ($p.active -and $p.harness -eq 'claude') {
+            # The active account: a green dot before its name, ringed dark on the selected (blue) tab.
+            $ck = [Windows.Shapes.Ellipse]::new(); $ck.Width = 7; $ck.Height = 7; $ck.Fill = $m.green
+            if ($on) { $ck.Stroke = $m.crust; $ck.StrokeThickness = 1.5; $ck.Width = 9; $ck.Height = 9 }
+            $ck.Margin = '0,0,6,0'; $ck.VerticalAlignment = 'Center'
+            [void]$row.Children.Add($ck)
+        }
+        [void]$row.Children.Add($t); $tab.Child = $row
         $tab.Tag = $p.name; $tab.ToolTip = $p.name
         $tab.Add_MouseLeftButtonUp({ param($s) $script:selected = $s.Tag; Render })
         if (-not $on) {
@@ -195,8 +213,35 @@ function Render {
 
 }
 
-if (-not $script:status) { exit 0 }
-Render
+# Live read: `clauth status --json` in its own process, picked up by the poll below; the popup
+# never waits for it.
+$script:live = $null
+function Start-LiveRead {
+    if ($script:live -and -not $script:live.HasExited) { return }
+    $psi = [Diagnostics.ProcessStartInfo]::new('clauth', 'status --json')
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+    try { $script:live = [Diagnostics.Process]::Start($psi); $script:liveOut = $script:live.StandardOutput.ReadToEndAsync() } catch { $script:live = $null }
+}
+
+$script:hiddenAt = [datetime]::MinValue
+function Hide-Menu { if ($win.IsVisible) { $win.Hide(); $script:hiddenAt = Get-Date } }
+function Show-Menu {
+    $s = Read-Status; if ($s) { $script:status = $s }
+    if (-not $script:status) { return }
+    Render
+    $win.Show()
+    $win.UpdateLayout()
+    # Under the click, kept on the screen, just below the bar (the work area's top).
+    $pt = [Windows.Forms.Cursor]::Position
+    $scr = [Windows.Forms.Screen]::FromPoint($pt)
+    $k = [Windows.PresentationSource]::FromVisual($win).CompositionTarget.TransformFromDevice.M11
+    $wa = $scr.WorkingArea
+    $x = [math]::Min([math]::Max($pt.X - $win.ActualWidth / $k / 2, $wa.Left + 8), $wa.Right - $win.ActualWidth / $k - 8)
+    $win.Left = $x * $k; $win.Top = ($wa.Top + 6) * $k
+    [void]$win.Activate()
+    Start-LiveRead
+}
 
 $win.Add_SourceInitialized({
     $h = [Windows.Interop.WindowInteropHelper]::new($win).Handle
@@ -207,19 +252,41 @@ $win.Add_SourceInitialized({
     $v = 3; [void][ClauthMenu.Dwm]::DwmSetWindowAttribute($h, 38, [ref]$v, 4)   # acrylic backdrop
     $v = 3; [void][ClauthMenu.Dwm]::DwmSetWindowAttribute($h, 33, [ref]$v, 4)   # small round corners
 })
-$win.Add_ContentRendered({
-    # Under the click, kept on the screen, just below the bar (the work area's top).
-    $pt = [Windows.Forms.Cursor]::Position
-    $scr = [Windows.Forms.Screen]::FromPoint($pt)
-    $k = [Windows.PresentationSource]::FromVisual($win).CompositionTarget.TransformFromDevice.M11
-    $wa = $scr.WorkingArea
-    $x = [math]::Min([math]::Max($pt.X - $win.ActualWidth / $k / 2, $wa.Left + 8), $wa.Right - $win.ActualWidth / $k - 8)
-    $win.Left = $x * $k; $win.Top = ($wa.Top + 6) * $k
-    $win.Activate() | Out-Null
+$win.Add_Deactivated({ Hide-Menu })
+$win.Add_Closing({ param($s, $e) $e.Cancel = $true; Hide-Menu })
+$win.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Escape') { Hide-Menu } })
+
+# Poll the toggle event and the live read (cheap: a wait with no timeout every 50 ms).
+$tick = [Windows.Threading.DispatcherTimer]::new()
+$tick.Interval = [TimeSpan]::FromMilliseconds(50)
+$tick.Add_Tick({
+    if ($toggle.WaitOne(0)) {
+        if ($win.IsVisible) { Hide-Menu }
+        elseif (((Get-Date) - $script:hiddenAt).TotalMilliseconds -gt 400) {
+            if ((Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc -gt $started) {
+                # A newer script: hand over to a fresh process, which shows itself.
+                $mutex.ReleaseMutex(); $mutex.Dispose()
+                Start-Process -FilePath (Get-Process -Id $PID).Path -WindowStyle Hidden -ArgumentList @(
+                    '-NoLogo', '-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-ShowNow')
+                [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown(); return
+            }
+            Show-Menu
+        }
+    }
+    if ($script:live -and $script:live.HasExited) {
+        try {
+            $raw = $script:liveOut.Result
+            if ($script:live.ExitCode -eq 0 -and $raw) {
+                $script:status = $raw | ConvertFrom-Json -DateKind String
+                if ($win.IsVisible) { Render }
+            }
+        } catch { }
+        $script:live.Dispose(); $script:live = $null
+    }
 })
-$win.Add_Deactivated({
-    try { [void][IO.Directory]::CreateDirectory($state); [IO.File]::WriteAllText($closed, '') } catch { }
-    $win.Close()
-})
-$win.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Escape') { $win.Close() } })
-[void]$win.ShowDialog()
+$tick.Start()
+
+# Build the window once, off screen, so the first click only has to show it.
+$win.Show(); $win.Hide()
+if ($ShowNow) { Show-Menu }
+[Windows.Threading.Dispatcher]::Run()

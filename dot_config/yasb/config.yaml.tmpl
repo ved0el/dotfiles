@@ -517,8 +517,8 @@ widgets:
   agents_usage:
     type: "yasb.custom.CustomWidget"
     options:
-      label: "<span class='icon'>󰚩</span> {data[label]}"
-      label_alt: "<span class='icon'>󰚩</span> {data[label_alt]}"
+      label: "<span class='icon'>󰛄</span> {data[label]}"
+      label_alt: "<span class='icon'>󰛄</span> {data[label_alt]}"
       label_placeholder: ""
       class_name: "agents-usage"
       tooltip: true
@@ -535,7 +535,7 @@ widgets:
         encoding: "utf-8"
       callbacks:
         # Not `exec`: that goes through cmd.exe and flashes a console. `exec_custom` reruns the
-        # script with no window, and a run off the timer's beat opens the popup.
+        # script with no window; a run off the timer's beat shows or hides the resident popup.
         on_left: "exec_custom"
         on_middle: "do_nothing"
         on_right: "toggle_label"
