@@ -49,7 +49,8 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
   the bar rules, then a short "Customisations" block for what the wiki gets wrong here (font
   names, Segoe glyphs drawn with a Nerd font, ClearType fringes on dark-on-white buttons).
 - Exceptions rewritten in the control-center language (`rgba(32,32,32,.6)`, 16px gutters,
-  hairline dividers, `#47AFF5` active): `.claude-usage-menu`, `.media-menu`.
+  hairline dividers, `#47AFF5` active): `.media-menu`, and the clauth popup (a WPF window,
+  `scripts/clauth-menu.ps1`, drawn in the same language: acrylic, Segoe UI, segmented tabs).
 - Wiki source: `git clone https://github.com/amnweb/yasb.wiki.git`, `widgets/(Widget)-*.md`.
 
 ## Taskbar
@@ -69,20 +70,20 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
 - A clock label takes ONE strftime placeholder; a second `{...}` renders literally.
 
 ## Widget gotchas
-- `claude_usage`: the bar shows local token totals (`{today_tokens}`) — the plan-limit endpoint
-  `/api/oauth/usage` is rate-limited (HTTP 429 at 60s polling; every reload fetches again) and
-  2.0.8 crashes on null fields (`'NoneType' object is not subscriptable`). Poll ≥ 900s. Claude
-  Code's status line gets the same limits for free from its own responses (`rate_limits`).
 - Notifications: left = yasb menu (DND toggle + clear-all live in its header; no DND callback
   exists), right = Windows Notification Center. Its `default` icon (`EA8F`) is reused in the empty
   menu, which the wiki CSS draws with a Nerd font — overridden to Segoe.
 - Taskbar `monitor_exclusive: true`: each bar lists only the windows on its own monitor.
-- `clauth` (custom widget, primary bar): `scripts/clauth-status.ps1` turns `clauth status --json`
-  (clauth's cached usage: no fetch, no quota) into one JSON object (`label` = each Claude profile's
-  5h use, `label_alt` = 7d, `tooltip` = every window with its local reset); no clauth or an error =
-  no output, and `hide_empty` hides the widget. Left = 5h/7d, middle = refresh, right = clauth's TUI.
+- `clauth` (custom widget, primary bar) replaces yasb's `claude_usage`, which sees only the signed-in
+  account and polls a rate-limited endpoint. `scripts/clauth-status.ps1` reads `clauth status --json`
+  (clauth's cached usage: no fetch, no quota), keeps a copy in `~/.local/state/clauth-widget/` and
+  prints `label` (the active account's 5h use + reset; `∞` with no limit) and `label_alt` (7d). No
+  clauth or an error = no output, and `hide_empty` hides the widget. Left = `scripts/clauth-menu.ps1`,
+  a popup with one tab per account (closes on focus loss; the click that closed it does not reopen
+  it), right = 5h/7d, middle = nothing.
   A custom widget's `run_cmd` is split on spaces and each piece passed as it is (quotes stay in the
   argument), so it holds no quoted path: `pwsh ... -Command & $HOME/...` lets pwsh expand the home.
+  An `exec` callback runs through cmd.exe, so a console flashes for a moment.
 - `server_monitor` hosts = the box's prompted string `server_monitor_sites` (`Name=host, ...`), which
   REPLACES `.chezmoidata.yaml` `serverMonitor` (name -> host); empty = those defaults.
 - Grouper starts collapsed; `exclude_widgets: []` hides every child until the chevron is clicked.

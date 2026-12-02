@@ -42,7 +42,7 @@ bars:
       left: ["home","komorebi_active_layout","komorebi_workspaces","active_window"]
       # Centre: open apps, then the visualizer and the track title (both hide when nothing plays).
       center: ["taskbar","audio_visualizer","media"]
-      right: ["clauth","claude_usage","systray","open_meteo","language","clock","notifications","control_center"]
+      right: ["clauth","systray","open_meteo","language","clock","notifications","control_center"]
 
   secondary-bar:
     enabled: true
@@ -508,14 +508,17 @@ widgets:
         ease_min: 0.5
 
   # Claude Code plan usage — reads the local Claude Code OAuth token, no extra key.
-  # The Claude accounts clauth manages (mise tool, cli_tools): each one's 5-hour use, 7-day on a
-  # click, every window with its local reset time in the tooltip. scripts/clauth-status.ps1 reads
-  # `clauth status --json` (clauth's cached usage: no fetch, no quota); no clauth = no widget.
+  # Claude usage of every account clauth manages (mise tool, cli_tools); it replaces yasb's own
+  # claude_usage widget, which sees only the signed-in account. Bar = the active account's 5-hour
+  # use and reset (∞ with no limit), right click = the 7-day window, left click = a popup with one
+  # tab per account (scripts/clauth-menu.ps1). scripts/clauth-status.ps1 reads `clauth status
+  # --json` (clauth's cached usage: no fetch, no quota) and keeps a copy for the popup; no clauth =
+  # no widget.
   clauth:
     type: "yasb.custom.CustomWidget"
     options:
-      label: "<span class='icon'></span> {data[label]}"
-      label_alt: "<span class='icon'></span> {data[label_alt]}"
+      label: "<span class='icon'>󰛄</span> {data[label]}"
+      label_alt: "<span class='icon'>󰛄</span> {data[label_alt]}"
       label_placeholder: ""
       class_name: "clauth-widget"
       tooltip: true
@@ -530,47 +533,10 @@ widgets:
         use_shell: false
         encoding: "utf-8"
       callbacks:
-        on_left: "toggle_label"
-        on_middle: "exec_custom"
-        on_right: "exec cmd.exe /c start clauth"
-
-  claude_usage:
-    type: "yasb.claude_usage.ClaudeUsageWidget"
-    options:
-      # Only token totals on the bar: they come from local transcripts and exist on every plan.
-      # Plan limits (5h / 7d / per-model) differ per plan, so they live in the menu, which
-      # shows whichever windows the account actually has.
-      label: "<span class='icon'>󰛄</span> {today_tokens}"
-      label_alt: "<span class='icon'>󰛄</span> <span class='tag'>7d</span>{week_tokens}"
-      # /api/oauth/usage is a separate, tightly rate-limited endpoint (HTTP 429 at 60s polling);
-      # every yasb reload also triggers an immediate fetch. Poll every 15 min instead.
-      update_interval: 900
-      cache_ttl: 900
-      five_hour_reset_format: "relative"
-      seven_day_reset_format: "absolute"
-      tooltip: true
-      token_history:
-        enabled: true
-        default_period: "today"
-        show_graph: true
-        show_graph_grid: false
-        show_models: true
-      status:
-        enabled: true
-        show_in_menu: true
-      callbacks:
-        on_left: "toggle_menu"
-        on_middle: "refresh"
+        # `exec` goes through cmd.exe (a console flashes); -WindowStyle Hidden hides pwsh's at once.
+        on_left: "exec pwsh -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command & $HOME/.config/yasb/scripts/clauth-menu.ps1"
+        on_middle: "do_nothing"
         on_right: "toggle_label"
-      menu:
-        blur: true
-        round_corners: true
-        round_corners_type: "small"
-        border_color: "System"
-        alignment: "right"
-        direction: "down"
-        offset_top: 6
-        offset_left: 0
 
   # Secondary bar: reachability of the services this machine depends on.
   server_monitor:

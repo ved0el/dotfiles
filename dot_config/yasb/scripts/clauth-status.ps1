@@ -1,46 +1,51 @@
-# yasb custom widget `clauth` (config.yaml): one line per Claude account that clauth manages.
-# Reads `clauth status --json`, which serves clauth's cached usage (no fetch, no quota), and prints
-# one JSON object for the widget: `label` / `label_alt` = each Claude profile's 5-hour / 7-day use
-# (the active one marked), `tooltip` = every profile with each window's use and local reset time.
+# yasb custom widget `clauth` (config.yaml): the Claude usage of the account clauth has active.
+# Reads `clauth status --json` (clauth's cached usage: no fetch, no quota), keeps a copy for the
+# popup (clauth-menu.ps1 opens on it at once) and prints one JSON object for the widget:
+#   label     = the active account's 5-hour use and its reset: `42% (4h 14m)`; `∞` with no limit
+#   label_alt = the same for the 7-day window
+#   tooltip   = the active account's name and plan
 # Prints nothing when clauth is missing or fails: the widget's `hide_empty` then hides it.
 $ErrorActionPreference = 'Stop'
 try {
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-    $raw = & clauth status --json 2>$null
+    $raw = (& clauth status --json 2>$null) -join "`n"
     if ($LASTEXITCODE -ne 0 -or -not $raw) { exit 0 }
-    $st = ($raw -join "`n") | ConvertFrom-Json
+    $st = $raw | ConvertFrom-Json -DateKind String
 
-    function Get-Pct($p, $label) {
-        $w = @($p.windows | Where-Object { $_.label -eq $label })[0]
-        if ($null -eq $w -or $null -eq $w.utilization_pct) { return '-' }
-        '{0:0}%' -f [double]$w.utilization_pct
-    }
-    function Get-Reset($w) {
-        if (-not $w.resets_at) { return '' }
-        # pwsh 7 turns an ISO string into a DateTime already; a string is parsed here.
-        $t = if ($w.resets_at -is [datetime]) { $w.resets_at.ToLocalTime() } else { [DateTimeOffset]::Parse("$($w.resets_at)").LocalDateTime }
-        $fmt = if ($t.Date -eq (Get-Date).Date) { 'HH:mm' } else { 'ddd HH:mm' }
-        ' (resets ' + $t.ToString($fmt, [Globalization.CultureInfo]::InvariantCulture) + ')'
-    }
+    # Cache for the popup, replaced in one step so it never reads half a file.
+    $dir = Join-Path $HOME '.local/state/clauth-widget'
+    [void][IO.Directory]::CreateDirectory($dir)
+    [IO.File]::WriteAllText("$dir/status.json.tmp", $raw)
+    [IO.File]::Move("$dir/status.json.tmp", "$dir/status.json", $true)
 
-    $profiles = @($st.profiles)
-    $claude = @($profiles | Where-Object { $_.harness -eq 'claude' })
-    if (-not $claude) { exit 0 }
-    $mark = { param($p) if ($p.active) { [char]0x25CF + ' ' } else { '' } }   # ● = the global active account
-    $label = ($claude | ForEach-Object { (& $mark $_) + $_.name + ' ' + (Get-Pct $_ '5h') }) -join '  '
-    $alt = ($claude | ForEach-Object { (& $mark $_) + $_.name + ' 7d ' + (Get-Pct $_ '7d') }) -join '  '
+    $claude = @($st.profiles | Where-Object { $_.harness -eq 'claude' })
+    $p = @($claude | Where-Object { $_.active })[0]
+    if (-not $p) { $p = $claude[0] }
+    if (-not $p) { exit 0 }
 
-    $tip = foreach ($p in $profiles) {
-        $head = $p.name + ' [' + $p.harness + ', ' + $p.tier + ']'
-        if ($p.active) { $head += ' - active' }
-        if ($p.auth_status -and $p.auth_status -ne 'ok') { $head += ' - auth: ' + $p.auth_status }
-        if ($p.stale) { $head += ' - stale' }
-        $lines = foreach ($w in @($p.windows)) {
-            '  ' + $w.label + ': ' + ('{0:0}%' -f [double]$w.utilization_pct) + (Get-Reset $w)
+    function Format-Reset([string]$iso) {
+        if (-not $iso) { return '' }
+        $t = [DateTimeOffset]::Parse($iso, [Globalization.CultureInfo]::InvariantCulture).LocalDateTime
+        $left = $t - (Get-Date)
+        if ($left.TotalMinutes -lt 1) { return 'now' }
+        if ($left.TotalDays -lt 1) {
+            if ($left.Hours -gt 0) { return '{0}h {1}m' -f $left.Hours, $left.Minutes }
+            return '{0}m' -f $left.Minutes
         }
-        (@($head) + @($lines)) -join "`n"
+        $t.ToString('ddd h:mm tt', [Globalization.CultureInfo]::InvariantCulture)
     }
-    $out = [ordered]@{ label = $label; label_alt = $alt; tooltip = ($tip -join "`n") }
+    function Format-Window($label, $prefix) {
+        $w = @($p.windows | Where-Object { $_.label -eq $label })[0]
+        if ($null -eq $w -or $null -eq $w.utilization_pct) { return $prefix + [char]0x221E }   # ∞
+        $r = Format-Reset $w.resets_at
+        $prefix + ('{0:0}%' -f [double]$w.utilization_pct) + $(if ($r) { " ($r)" })
+    }
+
+    $out = [ordered]@{
+        label     = Format-Window '5h' ''
+        label_alt = Format-Window '7d' '7d '
+        tooltip   = "$($p.name) - $($p.tier)"
+    }
     [Console]::Out.Write(($out | ConvertTo-Json -Compress))
 } catch {
     exit 0
