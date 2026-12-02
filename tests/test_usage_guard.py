@@ -792,14 +792,19 @@ def r3_checks(ctx):
         def f():
             out = chezmoi(ctx, o, "execute-template", stdin=b'{{ includeTemplate "claude-settings.json" . }}')
             try:
-                hooks = json.loads(out).get("hooks") or {}
+                rendered = json.loads(out)
+                hooks = rendered.get("hooks") or {}
+                status_cmd = str((rendered.get("statusLine") or {}).get("command"))
             except (ValueError, AttributeError):
                 return f"rendered settings are not a JSON object: {out[:200]!r}"
-            starts = [h.get("command") for e in hooks.get("SessionStart") or [] for h in e.get("hooks") or []
-                      if "nvd-rules-review-due" in str(h.get("command"))]
-            if len(starts) != 1:
-                return f"want one SessionStart reminder hook to compare with, found {len(starts)}"
-            want = starts[0].replace("nvd-rules-review-due", "usage-guard") + ("" if o == "windows" else " || true")
+            # Windows: the statusline's pwsh command with the guard's script (it names the home
+            # folder the render used); elsewhere a fixed sh command that never exits 2.
+            if o == "windows":
+                if "/.claude/statusline.ps1" not in status_cmd:
+                    return f"cannot derive the expected command from the statusline's {status_cmd!r}"
+                want = status_cmd.replace("/.claude/statusline.ps1", "/.claude/hooks/usage-guard.ps1")
+            else:
+                want = "sh $HOME/.claude/hooks/usage-guard.sh || true"
             pre = hooks.get("PreToolUse") or []
             entries = [e for e in pre if e.get("matcher") == MATCHER]
             if len(entries) != 1:
@@ -828,7 +833,7 @@ def r3_checks(ctx):
     for o in ("windows", "linux", "darwin"):
         twin = "usage-guard.ps1" if o == "windows" else "usage-guard.sh"
         checks.append((f"R3.wiring.{o}.settings", f"rendered settings (os={o}): one PreToolUse {MATCHER} hook "
-                       "running the reminder's command with usage-guard" + ("" if o == "windows" else " || true"),
+                       "running the guard's own command",
                        settings(o)))
         checks.append((f"R3.wiring.{o}.managed", f"chezmoi managed (os={o}) lists .claude/hooks/{twin} only",
                        managed(o)))

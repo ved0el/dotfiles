@@ -47,6 +47,18 @@
 {{-   $m := get $live $k -}}
 {{-   if kindIs "map" $m -}}{{- range $keys -}}{{- $_ := unset $m . -}}{{- end -}}{{- end -}}
 {{- end -}}
+{{- /* Retired hook: the rules-review reminder (SessionStart, `nvd-rules-review-due`) left the
+     template, and the hooks union above would keep it live, calling a script that no longer
+     exists. Only that entry goes; an event left empty is unset.
+     ponytail: one-shot; delete once every box has applied it. */ -}}
+{{- $hk := get $live "hooks" -}}
+{{- if kindIs "map" $hk -}}
+{{-   $keep := list -}}
+{{-   range (default list (get $hk "SessionStart")) -}}
+{{-     if not (contains "nvd-rules-review-due" (toJson .)) -}}{{- $keep = append $keep . -}}{{- end -}}
+{{-   end -}}
+{{-   if $keep -}}{{- $_ := set $hk "SessionStart" $keep -}}{{- else -}}{{- $_ := unset $hk "SessionStart" -}}{{- end -}}
+{{- end -}}
 {{- /* Retired allow entries (security audit): the union above keeps live-only allow entries, so a
      rule dropped from the template, or one too broad (a whole git/npx/find, an rg/head file reader,
      scoop/winget/Remove-Item) that an older apply or a "don't ask again" left live, is removed here.

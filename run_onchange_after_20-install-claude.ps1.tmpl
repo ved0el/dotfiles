@@ -67,7 +67,7 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
 # fingerprint: declaring a marketplace/plugin or flipping one re-fires the script, unrelated settings churn doesn't.
 # `plugin list`/`marketplace list` are local reads, so a box that already has everything
 # does no network work. Updating what IS installed is the user's, inside Claude (third-party
-# marketplaces have autoUpdate off; the nvd-rules-review skill proposes updates; dot_claude/AGENTS.md) — never this bootstrap.
+# marketplaces have autoUpdate off; dot_claude/AGENTS.md) — never this bootstrap.
 {{- $settings := includeTemplate "claude-settings.json" . | fromJson }}
 if (Get-Command claude -ErrorAction SilentlyContinue) {
   $haveMk = @(); try { $haveMk = @((claude plugin marketplace list --json | Out-String | ConvertFrom-Json).name) } catch { }

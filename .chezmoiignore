@@ -43,14 +43,12 @@ tests
 .config/sheldon
 .local/bin/bp
 .claude/statusline.sh
-.claude/hooks/nvd-rules-review-due.sh
 .claude/hooks/usage-guard.sh
 {{ else }}
 .config/powershell
 .config/mise/conf.d/windows.toml
 .config/starship.toml
 .claude/statusline.ps1
-.claude/hooks/nvd-rules-review-due.ps1
 .claude/hooks/usage-guard.ps1
 {{ end }}
 

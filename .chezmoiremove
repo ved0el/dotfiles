@@ -1,0 +1,7 @@
+# Targets the source no longer has; `chezmoi apply` deletes them. One-shot: drop an entry once
+# every box has applied it.
+# The rules-review skill, its reminder hook and its stamp (the review moved to a plugin skill).
+.claude/skills/nvd-rules-review
+.claude/hooks/nvd-rules-review-due.ps1
+.claude/hooks/nvd-rules-review-due.sh
+.local/state/nvd-rules-review

@@ -123,14 +123,13 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   (`enabledPlugins` `false`). A project that wants one turns it on in its own settings:
   `claude plugin enable <id> --scope project` run in that project.
 - **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
-  The rules review (`nvd-rules-review`) refreshes the catalogs and proposes each update; you approve it.
+  Update by hand inside Claude: `claude plugin marketplace update`, then `claude plugin update <id>`.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: how sessions hand work
   over (a session never writes into a folder another live session owns; with none there it starts one) and pick a model (every
   request is rated, and a session below Opus hands what is above its tier to an Opus subagent), the
   owner's conventions (English by default, common doc standards, `AGENTS.md` per project, no
   project's details in another project) and the tool rules. A note about one machine goes in an
-  unmanaged file in that machine's `~/.claude/rules/`, never into a synced file. Every 30 days per machine, a new session offers a review (`nvd-rules-review`): a numbered proposal of rule
-  changes, scope fixes and first-party plugins, applied only as you approve. A change to the file is
+  unmanaged file in that machine's `~/.claude/rules/`, never into a synced file. A change to the file is
   tested with `python -I tests/rules_eval.py` before it is committed.
 - **Terminal:** macOS = **Rex** (terminal + multiplexer; installed from its appcast, self-updates;
   config `~/.config/rex/init.lua`). Windows + Linux = **herdr-app** (herdr's desktop app, clients only:
@@ -192,7 +191,7 @@ dot_config/mise/conf.d/                      # tools + runtimes (all OSes)
 dot_config/                                  # other tool configs, gated per profile + OS
 dot_local/bin/                               # helper scripts (Unix)
 install.ps1                                  # Windows one-line installer (repo-only)
-dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, rules/desktop.md, statuslines, rules review
+dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, rules/desktop.md, statuslines, usage guard
 .chezmoi.toml.tmpl, .chezmoiignore           # profile prompts, what applies where
 run_onchange_after_10-install-packages.*     # bootstrap 1: OS packages, mise, wm
 run_onchange_after_20-install-claude.*       # bootstrap 2: Claude Code, plugins, skills

@@ -52,7 +52,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `dot_config/powershell/profile.ps1`, `dot_config/starship.toml` | Windows shell |
 | `dot_config/mise/conf.d/*.toml` | tools/runtimes, all OSes |
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
-| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), statuslines, `nvd-rules-review` skill + reminder hook, usage-guard hook (`dot_claude/AGENTS.md`) |
+| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), statuslines, usage-guard hook (`dot_claude/AGENTS.md`) |
 | `dot_local/bin/` | helper scripts (Unix) |
 | `tests/` | `rules_eval.py` (behaviour of the working rules) and `test_usage_guard.py` (the usage guard, run by CI `lint`); repo-only, chezmoi-ignored |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |

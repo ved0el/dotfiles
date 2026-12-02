@@ -17,6 +17,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
     remove it by hand too. Exception: the `$retired` block of `modify_settings.json` unsets keys and
     drops retired `permissions.allow` entries (the broad ones this list once had: whole `git`/`npx`/
     `find`/`rg`/`head`/`scoop`/`winget`/`Remove-Item`, `git diff`/`git blame`) on every apply.
+    It also drops the retired rules-review reminder (a `SessionStart` entry naming
+    `nvd-rules-review-due`); `.chezmoiremove` deletes that skill, its hook files and its stamp folder.
   - Output is sorted `toPrettyJson`; the first apply after Claude reorders keys shows `M`.
   - Never symlink it: Claude saves by rename, replacing the link.
 - The template is a template only so `statusLine.command` can branch per OS.
@@ -31,7 +33,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   bat, cat, head, jq, yq, …): the Read/Edit secret-path denies (`~/.ssh`, `.env*`, gh/Claude
   tokens, Codex/Grok/clauth/agentmemory/ECC-observation/Mailspring/Beeper data, cloud and package-manager
   credentials, Windows credential stores, Brave/Zen/agent-browser data) don't cover the shell. `~/.noovado` and the
-  transcripts are NOT denied: `nvd-rates` and `nvd-rules-review` read them. So: git/gh/mise/codegraph as
+  transcripts are NOT denied: `nvd-rates` reads them. So: git/gh/mise/codegraph as
   read-only SUBCOMMANDS (`git status`, `gh pr view`, `mise ls`, `codegraph explore`, …), `ls`/`wc`/
   `eza` whole, and `deny` (also guards the classifier path) for exec/write/escape flags (`rg --pre`,
   `fd -x/--exec`, `bat --pager`, `yq -i`, `git --output/--ext-diff/--no-index`, `git blame --contents`,
@@ -74,8 +76,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 - **`~/.claude/CLAUDE.md` is managed** (`dot_claude/CLAUDE.md`): the `@RTK.md` import (so rtk
   finds it present) + three sections: `Sessions and models` (one folder one session, model
   routing), `Conventions` (the owner's conventions; customer names point to the sensitive-terms
-  list, `dot_config/git/AGENTS.md`) and `Tools` (codegraph, shell tools, non-ASCII). Kept current by
-  `nvd-rules-review`, below. `RTK.md` stays rtk-written and machine-local.
+  list, `dot_config/git/AGENTS.md`) and `Tools` (codegraph, shell tools, non-ASCII). `RTK.md` stays
+  rtk-written and machine-local.
   It stays the user-level file: Claude Code reads no user-level `AGENTS.md`.
   Accepted costs of the "none there" branch (a headless `claude -p` started in the folder): nobody
   approves a permission prompt there, so a refused step comes back to the user; the usage guard does
@@ -86,7 +88,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   never Zen) + the desktop rule (agent-desktop has no policy, so it lists the apps it never drives).
   It follows the tools: applied with `cli_tools`, and on Linux only with `gui_apps` (`.chezmoiignore`; a
   headless server has no desktop). Any other file in `~/.claude/rules/` is machine-local and
-  unmanaged: the home of a lesson about one machine (`nvd-rules-review` writes it there).
+  unmanaged: the home of a lesson about one machine.
 
 ## Claude Code install
 - Bootstrap part 2 installs it only when `claude` is missing, with the official native one-liners
@@ -102,9 +104,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `enabledPlugins` id (one whose value is `false` is then switched off again with `claude plugin disable`). Both lists are local reads (zero network when complete). `-y` is required
   (no TTY). A failed call fails the script (Windows: `Invoke-Step`; Unix: `fail` + exit 1 at the end), so chezmoi retries it.
 - **Updating is the user's, inside Claude — NOT `czu`** (`czu` = git pull + apply, i.e. install
-  what's missing). Third-party marketplaces do NOT auto-update (below): `nvd-rules-review` runs
-  `claude plugin marketplace update` and proposes each plugin update; by hand: the same, then
-  `claude plugin update <id>` (`marketplace update` alone doesn't move installed plugin code),
+  what's missing). Third-party marketplaces do NOT auto-update (below): run
+  `claude plugin marketplace update`, then `claude plugin update <id>` (`marketplace update` alone doesn't move installed plugin code),
   and `npx -y skills update -g -y` for skills. Don't re-add an update script to chezmoi.
 - **`claude-plugins-official` IS declared** in `extraKnownMarketplaces`: a fresh box doesn't have
   it registered, and every `@claude-plugins-official` install would fail.
@@ -180,7 +181,7 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   Claude never sees the skill**; `--copy` because Windows symlinks need elevation.
 - npx is mise's node, so skills are part of the **`dev_runtimes` profile** (template-gated in both
   part 2s); on Unix the step tries PATH → `mise exec` → warn, on Windows a failure fails part 2.
-  `~/.claude/skills/` is not chezmoi-managed, except `nvd-rules-review/` (`dot_claude/skills/`, below).
+  `~/.claude/skills/` is not chezmoi-managed.
 - `skillOverrides` turns off unused `mattpocock/skills` entries: Matt's set is limited to
   development skills (plugin skills are not affected by it). A repo whose skills would ALL be
   off is dropped instead (humanizer, find-skills, taste-skill; a box that still has them
@@ -219,20 +220,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   what the task needs, does not bend a test to the code) are outside the gate while the default
   models pass them without any rule. Run them again with `python -I tests/rules_eval.py --probes`
   when the default model changes; a probe that then fails earns a rule line and a place in
-  `ADMITTED`. `nvd-rules-review` proposes a behavioural correction as a rule line together with a
-  case, and the line is admitted only when the case fails without it and passes with it.
-
-## Rules review
-- `dot_claude/skills/nvd-rules-review/` turns what sessions taught (auto-memory, agentmemory)
-  and the first-party plugins of `claude-plugins-official` into a numbered proposal,
-  one target scope per item; it changes nothing the user hasn't approved.
-- The reminder is the curated SessionStart hook (`startup` only): `dot_claude/hooks/nvd-rules-review-due.ps1`
-  on Windows, `executable_nvd-rules-review-due.sh` on Unix, each OS-gated in `.chezmoiignore`. **Keep
-  the two in sync.** Due when `~/.local/state/nvd-rules-review/last-review` (per machine; the skill
-  writes it) is 30+ days old or missing; silent
-  in agent-team teammates (`CLAUDE_CODE_SESSION_ATTENDED=0`).
-- No scheduler and no headless run: an unattended review would need the write/exec permissions
-  the read-only allow list forbids.
+  `ADMITTED`. A behavioural correction comes as a rule line together with a case, and the line is
+  admitted only when the case fails without it and passes with it.
 
 ## Statusline
 - Windows uses `dot_claude/statusline.ps1` (one hidden `pwsh.exe`); Unix uses
