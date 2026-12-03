@@ -163,6 +163,25 @@ if (-not $cgHave) {
   $cgJson = @{ type = 'stdio'; command = 'cmd'; args = @('/c', 'codegraph', 'serve', '--mcp'); alwaysLoad = $true } | ConvertTo-Json -Compress
   Invoke-Step 'codegraph mcp' { claude mcp add-json --scope user codegraph $cgJson.Replace('"', '\"') }
 }
+
+# clauth's daemon (usage refresh, auto-switch on exhaustion, the cached usage the yasb bar reads) at
+# logon: clauth ships no supervisor. One task per sign-in hosts a retry loop, so one hidden pwsh (one
+# console flash at logon) covers a crash and a daemon started by hand (a second one exits at once:
+# the loop takes over within a minute of that one ending). No time limit: the default stops a task
+# after 3 days. pwsh -WindowStyle Hidden, NEVER `conhost --headless` (see the agentmemory task).
+# Re-registered only when missing or its action differs; a running old loop is stopped first.
+$cdArgs = '-NoLogo -NoProfile -WindowStyle Hidden -Command while ($true) { mise --cd $HOME exec -- clauth daemon; Start-Sleep -Seconds 60 }'
+$cdTask = Get-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction SilentlyContinue
+if (-not $cdTask -or $cdTask.Actions[0].Arguments -ne $cdArgs) {
+  Invoke-Step 'clauth-daemon task' {
+    if ($cdTask) { Stop-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction Stop }
+    Register-ScheduledTask -TaskName 'clauth-daemon' -Force -ErrorAction Stop `
+      -Action (New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument $cdArgs -WorkingDirectory $HOME) `
+      -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) `
+      -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)) | Out-Null
+    Start-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction Stop
+  }
+}
 {{ end -}}
 
 {{ if and .ssh_server .cli_tools -}}

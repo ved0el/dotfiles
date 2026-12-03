@@ -186,6 +186,69 @@ if command -v claude >/dev/null 2>&1; then
 fi
 {{ end -}}
 
+{{ if and .cli_tools (not (and (eq .chezmoi.os "linux") (ne .chezmoi.arch "amd64"))) -}}
+# clauth's daemon (usage refresh, auto-switch, the cached usage the yasb bar reads) at login, started
+# again 60 s after it exits: clauth ships no supervisor. A daemon started by hand wins (a second one
+# exits at once, 0) and the service takes over once it ends; never --replace. Same gate as clauth in
+# tools.toml.tmpl. mise's absolute path: launchd/systemd get no shell activation. Rewritten and
+# (re)loaded only when the content changes: a reload on an unchanged file would kill a running daemon.
+_mise=$(command -v mise || true)
+{{- if eq .chezmoi.os "darwin" }}
+_unit="$HOME/Library/LaunchAgents/local.clauth-daemon.plist"
+_want=$(cat <<UNIT
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.clauth-daemon</string>
+  <key>ProgramArguments</key><array>
+    <string>$_mise</string><string>--cd</string><string>$HOME</string><string>exec</string><string>--</string><string>clauth</string><string>daemon</string>
+  </array>
+  <key>WorkingDirectory</key><string>$HOME</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>60</integer>
+</dict></plist>
+UNIT
+)
+if [ -z "$_mise" ]; then
+  fail "[clauth] mise not found"
+elif [ "$(cat "$_unit" 2>/dev/null)" != "$_want" ]; then
+  { mkdir -p "${_unit%/*}" && printf '%s\n' "$_want" > "$_unit" && \
+    { launchctl bootout "gui/$(id -u)/local.clauth-daemon" 2>/dev/null || true; } && \
+    launchctl bootstrap "gui/$(id -u)" "$_unit"; } || fail "[clauth] LaunchAgent failed"
+fi
+{{- else }}
+_unit="$HOME/.config/systemd/user/clauth-daemon.service"
+# Type=simple: the daemon stays in the foreground. KillMode=process: clauth's docs ask for it.
+_want=$(cat <<UNIT
+[Unit]
+Description=clauth daemon (Claude Code account usage and auto-switch)
+
+[Service]
+WorkingDirectory=%h
+ExecStart=$_mise --cd %h exec -- clauth daemon
+Restart=always
+RestartSec=60
+KillMode=process
+
+[Install]
+WantedBy=default.target
+UNIT
+)
+if [ -z "$_mise" ]; then
+  fail "[clauth] mise not found"
+elif ! systemctl --user show-environment >/dev/null 2>&1; then
+  # No user systemd (container, WSL without systemd): nothing can register it.
+  echo "[clauth] no systemd user session; start the daemon by hand: clauth daemon" >&2
+elif [ "$(cat "$_unit" 2>/dev/null)" != "$_want" ]; then
+  { mkdir -p "${_unit%/*}" && printf '%s\n' "$_want" > "$_unit" && \
+    systemctl --user daemon-reload && systemctl --user enable clauth-daemon.service && \
+    systemctl --user restart clauth-daemon.service; } || fail "[clauth] systemd unit failed"
+fi
+{{- end }}
+unset _mise _unit _want
+{{ end -}}
+
 {{ if and .ssh_server .cli_tools (eq .chezmoi.os "linux") -}}
 # ssh_server profile (Linux, opt-in per machine): herdr-core (`hc`) and, on a box without gui_apps,
 # the Ovis server start at boot. No session comes back by itself after a reboot: the user opens a

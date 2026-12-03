@@ -7,13 +7,16 @@ its commit (`git log -S`).
 - **`lint.yml`** (every push/PR, skips `*.md`-only): renders every `run_onchange_after_*`
   script, `apply --dry-run`, NEVER-rules `--selftest` + `--scan` (run as `python3 -I`, isolated mode), the sensitive-terms git hooks
   `--selftest` (`dot_config/git/AGENTS.md`), `tests/test_usage_guard.py` (both usage-guard twins and
-  their wiring; needs `pwsh`, `sh`, `bash`, `jq`, chezmoi; `dot_claude/AGENTS.md` -> Usage guard). `--scan` renders the Claude settings with chezmoi, so
+  their wiring; needs `pwsh`, `sh`, `bash`, `jq`, chezmoi; `dot_claude/AGENTS.md` -> Usage guard), `tests/test_clauth_daemon.py` (clauth's daemon set-up per OS, against
+  fakes; needs chezmoi, `sh`, `pwsh`). `--scan` renders the Claude settings with chezmoi, so
   the install step pins its version (`-t vX.Y.Z`; bump it together with a render check).
 - **`e2e.yml`**: real `chezmoi init --apply` on ubuntu x64, ubuntu arm64 (the Raspberry Pi's
   only check for missing linux-arm64 assets), macOS and Windows. **Path-filtered** to what changes
   installs: `run_*`, `.chezmoi*` (incl. `.chezmoitemplates/`), mise manifests, the sheldon
   plugin list, `dot_claude/modify_settings.json`, the workflow. A new file the bootstrap reads
-  goes into `paths`. Also weekly (every mise tool is `latest`) and `workflow_dispatch`.
+  goes into `paths`. After the last apply each runner checks clauth's daemon autostart (Windows the task,
+  macOS `launchctl print`, Linux x64 the enabled unit, or no unit file when the runner has no systemd user
+  session; arm64 nothing). Also weekly (every mise tool is `latest`) and `workflow_dispatch`.
 - Both cancel a superseded run.
 - **The verify step prints `chezmoi status` + `diff` before failing** — bare `chezmoi verify`
   exits 1 silently. Read that step's log first. All three run `--exclude scripts`: a `run_after_`

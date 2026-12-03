@@ -14,7 +14,7 @@ commit (`git log -S`).
   does `Start-Process komorebi.exe`); the July 2026 logon task + `autostart.ps1` launcher (both removed) predate
   that. The bootstrap unregisters the old `komorebi` task so the two can't race.
   - **NEVER wrap a logon launcher in `conhost.exe --headless`** — it fails at LOGON with
-    `0x80070003` while working on demand. Applies to EVERY logon task (agentmemory, the ssh_server
+    `0x80070003` while working on demand. Applies to EVERY logon task (agentmemory, clauth-daemon, the ssh_server
     profile's hc-server / autologon-lock): they use `pwsh -WindowStyle Hidden`
     (a brief console flash at logon). agentmemory goes one step further: `pythonw` spawns its pwsh with
     `CREATE_NO_WINDOW`, so no flash at all. No VBScript/mshta launcher.

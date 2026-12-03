@@ -54,14 +54,14 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
 | `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), `themes/` (`/theme`), statuslines, usage-guard hook (`dot_claude/AGENTS.md`) |
 | `dot_local/bin/` | helper scripts (Unix) |
-| `tests/` | `rules_eval.py` (behaviour of the working rules) and `test_usage_guard.py` (the usage guard, run by CI `lint`); repo-only, chezmoi-ignored |
+| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard) and `test_clauth_daemon.py` (clauth's daemon set-up); the last two run in CI `lint`; repo-only, chezmoi-ignored |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
 
 ## Profiles & OS
 - Profile keys `cli_tools`, `dev_runtimes`, `tiling` (macOS + Windows; Windows sub-key `tiling_autostart`, default true,
   false = komorebi/whkd don't autostart, yasb only), `gui_apps` — plus the
   `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; only it gets hc (herdr-core), started at boot; Linux also gets Tailscale (as with `gui_apps`) and, without `gui_apps`, the Ovis server; a `gui_apps` box starts the Ovis app at sign-in;
-  Windows also scoop `no_junction`. Nothing else comes back after a reboot: the user runs `clc` / `clr`, and
+  Windows also scoop `no_junction`. Nothing else comes back after a reboot but clauth's daemon (`cli_tools`, Tools -> clauth): the user runs `clc` / `clr`, and
   Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoop_dir`/`mise_data_dir` and, with `tiling` on Windows, `server_monitor_sites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
   `chezmoi init` (`.chezmoi.toml.tmpl` → `~/.config/chezmoi/chezmoi.toml`, which overrides
   `.chezmoidata.yaml`). `apply` never re-prompts: re-run `init` or edit that file.
@@ -121,6 +121,10 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - **clauth** = the Claude Code account manager (profiles, usage, switching; mise `github:`, `cli_tools`; its
   releases have no Linux ARM build, so the tool list skips it there). Its profiles and logins are
   machine-local (`~/.clauth`, which holds every account's credentials: denied to Claude's Read/Edit), never managed. The yasb bar shows them: `dot_config/yasb/AGENTS.md`.
+  Its daemon (`clauth daemon`; clauth ships no supervisor) is kept running by bootstrap part 2, started at login and again
+  60 s after it exits: Windows a logon task `clauth-daemon` (hidden pwsh loop), Linux the systemd user unit
+  `clauth-daemon.service` (`Restart=always`, `KillMode=process`; no user session = a hint on stderr), macOS the
+  LaunchAgent `local.clauth-daemon` (`KeepAlive`). Never `--replace`: a daemon started by hand wins.
 - **Codex CLI and Grok Build: the bootstrap installs no other agent.** A box that wants one installs
   it by hand with the vendor installer (never mise, never npm) and signs in itself; the homes
   `~/.codex` and `~/.grok` hold the tokens and are denied to Claude (Read/Edit).

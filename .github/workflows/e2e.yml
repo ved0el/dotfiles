@@ -71,6 +71,20 @@ jobs:
         # adds are skipped once registered). This apply restores the file; the bootstrap must
         # NOT re-run (unchanged fingerprint), so verify below also proves the setup converges.
         run: chezmoi apply --force --source "$PWD"
+      - name: clauth daemon autostart in place
+        # Linux runners may have no systemd user session: then the bootstrap writes no unit.
+        # arm64 has no clauth (tools.toml.tmpl).
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            macOS-*) launchctl print "gui/$(id -u)/local.clauth-daemon" > /dev/null ;;
+            Linux-X64)
+              if systemctl --user show-environment > /dev/null 2>&1; then
+                systemctl --user is-enabled clauth-daemon.service
+              else
+                test ! -e "$HOME/.config/systemd/user/clauth-daemon.service"
+              fi ;;
+            *) echo "no clauth on $RUNNER_OS-$RUNNER_ARCH" ;;
+          esac
       - name: Verify $HOME matches the repo
         # verify alone exits 1 with no output; name what drifted before failing. Scripts excluded:
         # a run_after_ script (Windows: 15-git-bash-path) runs on EVERY apply, so it always shows
@@ -111,6 +125,9 @@ jobs:
         # See the e2e job: marketplace add drops `autoUpdate` from settings.json on first run.
         shell: pwsh
         run: chezmoi apply --force --source "$env:GITHUB_WORKSPACE"
+      - name: clauth daemon autostart in place
+        shell: pwsh
+        run: Get-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction Stop | Out-Null
       - name: Verify $HOME matches the repo
         shell: pwsh
         run: |

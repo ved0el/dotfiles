@@ -46,3 +46,5 @@ jobs:
         run: python3 dot_config/git/hooks/sensitive_terms.py --selftest
       - name: Usage guard (both twins of the hook and the statusline snapshot, and the wiring)
         run: python3 -I tests/test_usage_guard.py
+      - name: clauth daemon set-up (every OS's bootstrap part 2, against fakes)
+        run: python3 -I tests/test_clauth_daemon.py
