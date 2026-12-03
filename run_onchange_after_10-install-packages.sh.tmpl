@@ -122,11 +122,21 @@ if [ ! -f "$HOME/.local/share/fonts/JetBrainsMono/JetBrainsMonoNLNerdFont-Regula
   fc-cache -f "$HOME/.local/share/fonts" >/dev/null
 fi
 {{ end -}}
-{{ if .gui_apps -}}
-# Essential GUI apps (the `gui_apps` profile) from vendor repos, after the batch above so curl exists.
-# Tailscale: its official script (picks the right repo per distro). Brave Origin (free on Linux):
-# Brave's apt repo, package brave-origin.
+{{ if or .gui_apps .ssh_server -}}
+# Tailscale (`gui_apps`, or an SSH server: the way in to it and to its Ovis): its official script
+# (picks the right repo per distro), after the batch above so curl exists. Joining the tailnet is the
+# user's (README -> Ovis). The user becomes its operator: Ovis runs `tailscale serve` as the user,
+# which Linux refuses otherwise. A non-root try first, so a re-run asks for no password.
 command -v tailscale >/dev/null 2>&1 || run_url https://tailscale.com/install.sh sh
+if systemctl is-active --quiet tailscaled 2>/dev/null; then
+  tailscale set --operator="$USER" 2>/dev/null || sudo tailscale set --operator="$USER"
+else
+  echo "[tailscale] tailscaled is not running: once it is, run \`sudo tailscale set --operator=\$USER\`" >&2
+fi
+{{ end -}}
+{{ if .gui_apps -}}
+# Essential GUI apps (the `gui_apps` profile) from vendor repos. Brave Origin (free on Linux):
+# Brave's apt repo, package brave-origin.
 if ! dpkg -s brave-origin >/dev/null 2>&1; then
   sudo curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
   sudo curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources https://brave-browser-apt-release.s3.brave.com/brave-browser.sources

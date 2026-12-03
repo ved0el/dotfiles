@@ -5,7 +5,7 @@ cli_tools: true        # CLI tools via mise
 dev_runtimes: false    # language runtimes via mise, Claude dev extras
 scoop_dir: ""          # Windows: SCOOP root (prompted; "" = bootstrap default ~/.local/share/scoop)
 mise_data_dir: ""      # Windows: MISE_DATA_DIR (prompted; "" = bootstrap default ~/.local/share/mise)
-ssh_server: false      # Linux/Windows SSH server: herdr-core (hc) at boot; Linux without gui_apps: + Ovis server; Windows: scoop no_junction
+ssh_server: false      # Linux/Windows SSH server: herdr-core (hc) at boot; Linux: + Tailscale, and without gui_apps + Ovis server; Windows: scoop no_junction
 tiling: false          # tiling WM: macOS yabai+skhd / Windows komorebi+whkd+yasb (off on Linux)
 tiling_autostart: true # Windows tiling: komorebi + whkd start at login (prompted; false = yasb bar only)
 gui_apps: false        # essential GUI apps from appList (each OS's own package manager)

@@ -60,7 +60,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 ## Profiles & OS
 - Profile keys `cli_tools`, `dev_runtimes`, `tiling` (macOS + Windows; Windows sub-key `tiling_autostart`, default true,
   false = komorebi/whkd don't autostart, yasb only), `gui_apps` — plus the
-  `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; only it gets hc (herdr-core), started at boot; Linux without `gui_apps` adds the Ovis server, a `gui_apps` box starts the Ovis app at sign-in;
+  `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; only it gets hc (herdr-core), started at boot; Linux also gets Tailscale (as with `gui_apps`) and, without `gui_apps`, the Ovis server; a `gui_apps` box starts the Ovis app at sign-in;
   Windows also scoop `no_junction`. Nothing else comes back after a reboot: the user runs `clc` / `clr`, and
   Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoop_dir`/`mise_data_dir` and, with `tiling` on Windows, `server_monitor_sites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
   `chezmoi init` (`.chezmoi.toml.tmpl` → `~/.config/chezmoi/chezmoi.toml`, which overrides
@@ -86,7 +86,8 @@ Render one template: `chezmoi execute-template < <source-file>`.
   scope — no `--location`/`--scope` (self-updaters write back to the default); only pin an
   installer (pwsh's MSI) when a config or task hardcodes the exe path.
 - **`gui_apps` profile** = the essential GUI apps in `.chezmoidata.yaml` `appList.<os>` (winget ids /
-  brew casks; Linux: Tailscale + Brave Origin from vendor repos, hardcoded in the .sh bootstrap).
+  brew casks; Linux: Tailscale + Brave Origin from vendor repos, hardcoded in the .sh bootstrap;
+  Tailscale also with `ssh_server`, the user made its operator so Ovis can `tailscale serve`; joining is by hand).
   Essentials only — anything else is installed by hand. winget runs
   with `--no-upgrade` (installed = `0x8A150061`, success); casks are guarded on `brew list --cask`.
 - **scoop/brew/apt (+winget) only for tools ONE OS needs** (starship, psfzf, gsudo, fonts,
@@ -137,8 +138,9 @@ Render one template: `chezmoi execute-template < <source-file>`.
   it updates itself) and carries its own server + herdr-core (session `ovis`); with `ssh_server` it
   starts at sign-in (Startup shortcut / XDG autostart). A Linux `ssh_server` box without `gui_apps`
   gets the Ovis server (part 2, pinned to the separate herdr-core with `OVIS_RUNTIME`/`OVIS_HC_BIN`,
-  guarded on its `ovis.service` unit). herdr-core runs its core in a user unit of its own
-  (`hc-serve-*`), so `hc.service` and `ovis.service` need no ordering: a restart of either keeps the
+  guarded on its `ovis.service` unit; its installer publishes it with `tailscale serve` when the box
+  is on the tailnet, else `ovis phone` after joining; other PCs add it by address, README -> Ovis).
+  herdr-core runs its core in a user unit of its own (`hc-serve-*`), so `hc.service` and `ovis.service` need no ordering: a restart of either keeps the
   terminals (measured: three boots, two Ovis restarts). herdr-app is retired (README: by hand).
 - **Rex** = the macOS terminal + multiplexer (and is the multiplexer there): `dot_config/rex/AGENTS.md`.
 - Claude install / plugins / skills: read `dot_claude/AGENTS.md` before editing them.

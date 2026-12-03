@@ -30,7 +30,7 @@
        gui_apps the Ovis app starts at sign-in), and on Windows scoop runs with no_junction so its
        shims work in an sshd session. */ -}}
 {{- if ne .chezmoi.os "darwin" -}}
-{{-   $ssh_server = promptBoolOnce $cfg "ssh_server" "This machine is an SSH server (herdr-core for SSH, started at boot; Linux without GUI apps: + Ovis server; Windows: scoop no_junction)" false -}}
+{{-   $ssh_server = promptBoolOnce $cfg "ssh_server" "This machine is an SSH server (herdr-core for SSH, started at boot; Linux: + Tailscale, and without GUI apps + Ovis server; Windows: scoop no_junction)" false -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
 {{-   $tiling = promptBoolOnce $cfg "tiling" "Install the macOS tiling window manager (yabai + skhd) and its config" false -}}

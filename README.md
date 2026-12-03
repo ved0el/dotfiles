@@ -69,7 +69,7 @@ existing scoop/mise elsewhere is kept, not moved.
 | **dev_runtimes** | off | language runtimes via mise (`conf.d/develop.toml.tmpl`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude's `session-report` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
 | **gui_apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + the Ovis app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) + the Ovis app (its .dmg) · Linux: vendor repos (Tailscale, Brave Origin) + the Ovis app (its .deb) + JetBrainsMono Nerd Font |
 | **tiling** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
-| **ssh_server** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes (with `cli_tools`): herdr-core (`hc`, its official installer; only an SSH server gets it, an Ovis app carries its own) and `hc server start` at boot (what `hc ls`/`hc attach` connect to) — Linux: systemd user unit + linger, plus, without `gui_apps`, the Ovis server (its installer, on that herdr-core's `default` session; user unit `ovis.service`) for the Ovis apps to connect to · Windows: logon task (needs autologon; the console is locked right after it). With `gui_apps` the Ovis app starts at sign-in instead (Windows: a Startup shortcut; Linux: XDG autostart). After a reboot no session comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). The herdr TUI and `claude remote-control` are retired and the bootstrap does not clean up after them: a box that still has their tasks or units, or herdr's Claude hook, removes them by hand (`AGENTS.md` -> Windows); so does a box with the Ovis herdr plugin (`herdr plugin uninstall devswha.ovis`), or the Ovis installer stops. A box that wants the herdr TUI adds it to its own mise config (`mise use -g herdr`) and installs its Claude hook itself (`herdr integration install claude`) |
+| **ssh_server** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Linux: Tailscale (its official script, as with `gui_apps`; you join it, see Ovis below) with your user as its operator, so Ovis can publish itself with `tailscale serve`. Both OSes (with `cli_tools`): herdr-core (`hc`, its official installer; only an SSH server gets it, an Ovis app carries its own) and `hc server start` at boot (what `hc ls`/`hc attach` connect to) — Linux: systemd user unit + linger, plus, without `gui_apps`, the Ovis server (its installer, on that herdr-core's `default` session; user unit `ovis.service`) for the Ovis apps to connect to · Windows: logon task (needs autologon; the console is locked right after it). With `gui_apps` the Ovis app starts at sign-in instead (Windows: a Startup shortcut; Linux: XDG autostart). After a reboot no session comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). The herdr TUI and `claude remote-control` are retired and the bootstrap does not clean up after them: a box that still has their tasks or units, or herdr's Claude hook, removes them by hand (`AGENTS.md` -> Windows); so does a box with the Ovis herdr plugin (`herdr plugin uninstall devswha.ovis`), or the Ovis installer stops. A box that wants the herdr TUI adds it to its own mise config (`mise use -g herdr`) and installs its Claude hook itself (`herdr integration install claude`) |
 
 Answers are stored in `~/.config/chezmoi/chezmoi.toml`. To change them:
 `chezmoi init --prompt`, then `chezmoi apply`.
@@ -145,11 +145,19 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   phone), one per box:
   - The **Ovis app** (`gui_apps`; Windows: its installer, unsigned; macOS: its .dmg; Linux: its .deb)
     carries its own server and herdr-core (session `ovis`) and updates itself.
-  - The **Ovis server** on a Linux `ssh_server` box without `gui_apps`. The app adds it under
-    Settings -> PCs & devices, through Tailscale (when Tailscale runs there, the installer already
-    ran `tailscale serve`, with no prompt: your own Tailscale devices get in without a code; it
-    printed the command that undoes it) or the Ovis relay (`ovis add` once on the server). Not
-    through the app's SSH "Install and connect": that path installs herdr and a herdr plugin.
+  - The **Ovis server** on a Linux `ssh_server` box without `gui_apps`, reached through Tailscale:
+    - The bootstrap installs Tailscale there and makes you its operator; joining the tailnet is
+      yours, once: `sudo tailscale up --auth-key=<key>` (a one-off, tagged, pre-approved key from
+      the admin console). On the tailnet when the server installs, its installer publishes it
+      (`tailscale serve`, no prompt; it prints the command that undoes it); joined later,
+      `ovis phone` does it.
+    - Another Ovis app adds it by address: `ovis pair` on the server, then Settings -> PCs &
+      devices -> Add a connection -> SSH -> **Add by address**, with `https://<box>.<tailnet>.ts.net`
+      and that code. A tagged box asks every device for a code; an untagged one lets your own
+      Tailscale devices in without one.
+    - The Ovis relay (`ovis add` once on the server) is for a device without Tailscale. Not through
+      the app's SSH "Install and connect" (its Tailscale tab is SSH too): that path installs herdr
+      and a herdr plugin.
   - On a server other people log in to, any local account counts as that PC until
     `OVIS_TOKEN=<token>` is in `~/.config/ovis/env` (then `systemctl --user restart ovis`).
   - The server and its herdr-core don't update themselves: the app's PCs & devices -> Update (or
