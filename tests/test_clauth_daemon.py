@@ -7,10 +7,13 @@ config; state, cache and destination in temp folders), then:
     (systemctl, launchctl, mise, clauth, claude, curl, ... log their argv and touch nothing), and
     checks the unit / LaunchAgent it wrote and the calls it made: first run, unchanged re-run,
     changed file, no systemd user session, a service-manager call that fails on run 1 (run 2 must
-    redo it), and no kill of a clauth process it did not start.
+    redo it), and no kill of a clauth process it did not start. The unit's ExecStart and the
+    LaunchAgent's ProgramArguments are run as the service manager would (no shell, its fixed PATH,
+    argv[0] a fake) and must start the fake `clauth` with `daemon`; the fake mise runs `exec -- cmd`.
   - Windows (.ps1): parses the render with Windows PowerShell 5.1's parser (else pwsh's), runs the
     top-level statements that set up `clauth daemon` / `clauth-daemon` against fake ScheduledTasks
-    cmdlets, then runs the registered action's command against a fake daemon and a fake Start-Sleep.
+    cmdlets, then runs the registered action's command against a fake daemon (counted only for
+    `clauth daemon`, direct or through a fake `mise exec`) and a fake Start-Sleep.
   - every rendered .sh passes `sh -n`, every rendered .ps1 parses without errors.
 
     python -I tests/test_clauth_daemon.py
@@ -25,6 +28,7 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -48,6 +52,9 @@ FAKE_USER = "fakeuser"
 FAKE_DOMAIN = "FAKEDOM"
 MIN_RESTART_S = 30   # requirement: RestartSec / ThrottleInterval of at least 30 seconds
 MAX_LOOP_GAP_S = 90  # requirement: "within about a minute" (Windows); the tolerance this test allows
+# The only PATH each service manager searches for argv[0]; no shell, no profile, so no mise or clauth there.
+SYSTEMD_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+LAUNCHD_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 # `clauth daemon` as a command: bare, by absolute path, quoted, or behind `mise ... exec --`.
 DAEMON_RE = re.compile(r"""(?:^|[\s/\\"'])clauth(?:\.exe)?["']?\s+daemon(?=$|[\s"';)}])""", re.I)
 COMBOS = {  # name -> (os, arch, cli_tools)
@@ -211,6 +218,16 @@ case "%(name)s" in
       *" bootout "*) rm -f "$HOME/.fake-loaded" ;;
     esac ;;
   curl|wget) exit 1 ;;
+  # FAKE_MISE_EXEC=1: `mise ... exec [tools] -- cmd...` runs cmd with the fakes on PATH, as the real one does,
+  # and refuses any cmd that does not resolve to a fake.
+  mise) if [ "${FAKE_MISE_EXEC:-}" = 1 ]; then
+      while [ $# -gt 0 ] && [ "$1" != exec ] && [ "$1" != x ]; do shift; done
+      while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done
+      [ $# -gt 1 ] || { echo "fake mise: no 'exec ... -- <command>'" >&2; exit 2; }
+      shift; d=${0%%/*}; PATH="$d:$PATH"; export PATH
+      case "$(command -v "$1")" in "$d"/*) exec "$@" ;; esac
+      echo "fake mise: refusing to run '$1': not a fake" >&2; exit 127
+    fi ;;
   id) if [ "$1" = "-u" ]; then echo %(uid)s; else echo %(user)s; fi ;;
   claude) case "$*" in *--json*) echo '[]' ;; esac ;;
 esac
@@ -280,13 +297,47 @@ def run_sh(ctx, script, home, systemd=True, fail=None):
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         raise Fail("the rendered script timed out")
+    return Run(r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace"), read_log(log), fail)
+
+
+def read_log(log):
     calls = []
     for ln in log.read_bytes().decode("utf-8", "replace").splitlines():
         parts = ln.split("\x1f")
         if len(parts) >= 2:
             calls.append({"name": parts[0], "unit": parts[1][:1] == "1", "plist": parts[1][1:2] == "1",
                           "args": parts[2:]})
-    return Run(r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace"), calls, fail)
+    return calls
+
+
+def launch_errors(ctx, argv, home, search, who):
+    """Run argv as a service manager does: no shell, PATH = its fixed search path, HOME = the test home.
+    It must start the fake `clauth` with exactly `daemon`. argv[0] must be a fake, so an absolute path: neither
+    mise nor clauth is on the fixed path, and a name found there is a real command, never run."""
+    if not argv or not argv[0].startswith("/"):
+        return [f"{who} looks {argv[:1]} up only in {search}, where neither mise nor clauth is: {argv}"]
+    exe = argv[0]
+    if os.name == "nt":  # the script's sh spells the fakes' folder its own way (/tmp/..., /c/...)
+        r = subprocess.run([ctx.sh, "-c", '/usr/bin/cygpath -w "$1"', "sh", exe], capture_output=True, timeout=30)
+        exe = r.stdout.decode(errors="replace").strip()
+    if not (exe and Path(exe).is_file() and any(Path(exe).samefile(ctx.fakes / n) for n in FAKES)):
+        return [f"{who} would run {argv[0]!r}, not a fake; not run: {argv}"]
+    log = home.parent / f"{home.name}.launch.log"
+    log.write_bytes(b"")
+    env = {"PATH": search, "HOME": fwd(home), "FAKE_LOG": fwd(log), "FAKE_MISE_EXEC": "1"}
+    for k in ("SYSTEMROOT", "SystemRoot"):  # Windows only: Git's sh needs it to start
+        if k in os.environ:
+            env[k] = os.environ[k]
+    cmd = [ctx.sh, *argv] if os.name == "nt" else argv  # Windows has no shebang exec: sh reads the fake
+    try:
+        r = subprocess.run(cmd, env=env, cwd=str(home), stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return [f"{who}'s command timed out: {argv}"]
+    runs = [c["args"] for c in read_log(log) if c["name"] == "clauth"]
+    if r.returncode or runs != [["daemon"]]:
+        return [f"{who}'s command {argv} does not start `clauth daemon` (exit {r.returncode}, clauth runs {runs}): "
+                f"{r.stderr.decode('utf-8', 'replace').strip()[-300:]!r}"]
+    return []
 
 
 def need_ok(run, what):
@@ -426,8 +477,18 @@ def linux_on_checks(ctx, name):
         return rendered(ctx, name)[1]
 
     def unit():
-        _, f = fresh_unit(ctx, script(), ctx.dir("home-"))
-        return "; ".join(unit_errors(f.read_text(encoding="utf-8", errors="replace"))) or None
+        home = ctx.dir("home-")
+        _, f = fresh_unit(ctx, script(), home)
+        text = f.read_text(encoding="utf-8", errors="replace")
+        errs = unit_errors(text)
+        starts = parse_unit(text).get("Service", {}).get("ExecStart", [])
+        v = starts[0] if len(starts) == 1 else ""
+        # An exec prefix, a $VAR or a specifier other than %h is systemd syntax this test does not model.
+        if not v or v[:1] in "-@+!:" or "$" in v or re.search(r"%[^h]", v):
+            errs.append(f"ExecStart {starts} is not one plain command line this test can run")
+        else:
+            errs += launch_errors(ctx, shlex.split(v.replace("%h", fwd(home))), home, SYSTEMD_PATH, "systemd")
+        return "; ".join(errs) or None
 
     def apply():
         run, _ = fresh_unit(ctx, script(), ctx.dir("home-"))
@@ -475,7 +536,7 @@ def linux_on_checks(ctx, name):
 
     p = f"R2.{name}"
     return [
-        (f"{p}.unit", f"~/{UNIT_REL}: ExecStart `clauth daemon`, Restart=always, RestartSec>={MIN_RESTART_S}s, "
+        (f"{p}.unit", f"~/{UNIT_REL}: ExecStart, run with no shell on systemd's PATH, starts `clauth daemon`, Restart=always, RestartSec>={MIN_RESTART_S}s, "
                       "KillMode=process, WantedBy=default.target", unit),
         (f"{p}.apply", "first run: unit written, then daemon-reload, enable, (re)start; exit 0", apply),
         (f"{p}.unchanged", "second run with the same unit: not rewritten, no systemctl change", unchanged),
@@ -553,8 +614,20 @@ def darwin_on_checks(ctx, name):
         return rendered(ctx, name)[1]
 
     def plist():
-        _, f = fresh_plist(ctx, script(), ctx.dir("home-"))
-        return "; ".join(plist_errors(f.read_bytes())) or None
+        home = ctx.dir("home-")
+        _, f = fresh_plist(ctx, script(), home)
+        errs = plist_errors(f.read_bytes())
+        try:
+            pl = plistlib.loads(f.read_bytes())
+        except Exception:  # plist_errors reported it
+            pl = None
+        args = pl.get("ProgramArguments") if isinstance(pl, dict) else None
+        # A Program key would replace argv[0]: not modelled here.
+        if isinstance(args, list) and all(isinstance(a, str) for a in args) and "Program" not in pl:
+            errs += launch_errors(ctx, args, home, LAUNCHD_PATH, "launchd")
+        else:
+            errs.append(f"ProgramArguments {args!r} (with no Program key) cannot be run")
+        return "; ".join(errs) or None
 
     def apply():
         run, _ = fresh_plist(ctx, script(), ctx.dir("home-"))
@@ -587,7 +660,8 @@ def darwin_on_checks(ctx, name):
 
     p = f"R4.{name}"
     return [
-        (f"{p}.plist", f"~/{PLIST_REL}: valid XML plist, Label {LABEL}, runs `clauth daemon`, RunAtLoad, "
+        (f"{p}.plist", f"~/{PLIST_REL}: valid XML plist, Label {LABEL}, ProgramArguments, run with no shell on "
+                       f"launchd's PATH, start `clauth daemon`, RunAtLoad, "
                        f"KeepAlive true, ThrottleInterval>={MIN_RESTART_S}", plist),
         (f"{p}.apply", f"first run: plist written, then launchctl bootstrap gui/<uid>; exit 0", apply),
         (f"{p}.unchanged", "second run with the same plist: not rewritten, no launchctl change", unchanged),
@@ -698,13 +772,19 @@ PS_LOOP = r"""
 $ErrorActionPreference = 'Stop'
 $global:Daemons = 0; $global:Sleeps = 0
 function Write-Ev([string]$s) { [IO.File]::AppendAllText($env:FAKE_LOG, $s + "`n") }
-function Invoke-FakeDaemon($a) {
-  Write-Ev ("daemon " + ($a -join ' ')); $global:Daemons++; $global:LASTEXITCODE = 0
-  if ($global:Daemons -ge 3) { exit 0 }
-}
+# The fake daemon counts a run only for the arguments `daemon`, exactly.
+function clauth { $a = @($args | ForEach-Object { "$_" })
+  if (($a -join ' ') -ne 'daemon') { Write-Ev ("other clauth " + ($a -join ' ')); return }
+  Write-Ev 'clauth daemon'; $global:Daemons++; $global:LASTEXITCODE = 0
+  if ($global:Daemons -ge 3) { exit 0 } }
+# `mise ... exec [--] cmd...` runs cmd, as the real one does; only the fake clauth may be cmd. PowerShell drops a
+# bare `--` before a function sees its arguments.
 function mise { $a = @($args | ForEach-Object { "$_" })
-  if (($a -join ' ') -match '(^|\s)clauth(\.exe)?\s+daemon(\s|$)') { Invoke-FakeDaemon $a } else { Write-Ev ("other mise " + ($a -join ' ')) } }
-function clauth { Invoke-FakeDaemon (@('clauth') + @($args | ForEach-Object { "$_" })) }
+  $i = [array]::IndexOf($a, 'exec'); if ($i -lt 0) { $i = [array]::IndexOf($a, 'x') }
+  $c = @(); if ($i -ge 0 -and $i -lt $a.Count - 1) { $c = @($a[($i + 1)..($a.Count - 1)]) }
+  if ($c.Count -and $c[0] -eq '--') { $c = @($c | Select-Object -Skip 1) }
+  if ($c.Count -and $c[0] -match '^clauth(\.exe)?$') { $rest = @($c | Select-Object -Skip 1); clauth @rest }
+  else { Write-Ev ("other mise " + ($a -join ' ')) } }
 function Start-Sleep { param($Seconds, $Milliseconds)
   Write-Ev ("sleep " + ([double]$Seconds + [double]$Milliseconds / 1000)); $global:Sleeps++
   if ($global:Sleeps -ge 10) { exit 0 } }
@@ -848,9 +928,8 @@ def windows_on_checks(ctx, name):
             return f"the action's command failed (exit {r.returncode}): {r.stderr.decode('utf-8', 'replace').strip()[:300]}"
         if any(e.startswith("other ") for e in ev):
             return f"the action's command ran something else: {[e for e in ev if e.startswith('other ')]}"
-        runs = [i for i, e in enumerate(ev) if e.startswith("daemon ")]
-        if any("--replace" in ev[i] for i in runs):
-            return f"the daemon gets --replace: {ev}"
+        # any other clauth arguments (--replace among them) are an `other` event above
+        runs = [i for i, e in enumerate(ev) if e == "clauth daemon"]
         if len(runs) < 2:
             return f"the daemon is not run again after it exits: events {ev}"
         gap = sum(float(e.split()[1]) for e in ev[runs[0]:runs[1]] if e.startswith("sleep "))
@@ -888,7 +967,8 @@ def windows_on_checks(ctx, name):
     return [
         (f"{p}.task", "task clauth-daemon: logon trigger for the user, hidden pwsh running `clauth daemon` (no conhost "
                       "--headless), no execution time limit, started after registering", task),
-        (f"{p}.restart", f"the action runs the daemon again within {MAX_LOOP_GAP_S} s of each exit", restart),
+        (f"{p}.restart", f"the action's command runs `clauth daemon` (and nothing else), again within "
+                                f"{MAX_LOOP_GAP_S} s of each exit", restart),
         (f"{p}.unchanged", "a task with the same action: not registered or started again", unchanged),
         (f"{p}.changed", "a task with other arguments: registered again, then started",
          changed("Arguments", lambda v: v + " -stale")),
