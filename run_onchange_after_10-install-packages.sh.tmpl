@@ -62,6 +62,11 @@ install_dmg() {
 [ -d "/Applications/Rex Beta.app" ] || [ -d /Applications/Rex.app ] || \
   install_dmg "$(curl -fsSL https://blob.superlogical.com/public/rex-app/snapshot/appcast.xml \
     | sed -n 's/.*<enclosure url="\([^"]*\.dmg\)".*/\1/p' | head -n 1)" --verify
+{{ if .gui_apps -}}
+# Ovis app = the agents' client (it carries its own Ovis server, herdr-core and Bun). No cask: the
+# vendor's .dmg per CPU. Its notarization isn't documented, so no --verify.
+[ -d /Applications/Ovis.app ] || install_dmg "https://ovis.sh/Ovis-mac-{{ if eq .chezmoi.arch "arm64" }}arm64{{ else }}x64{{ end }}.dmg"
+{{ end -}}
 # The font family the terminal configs name.
 [ -f "$HOME/Library/Fonts/JetBrainsMonoNLNerdFont-Regular.ttf" ] || brew install --cask font-jetbrains-mono-nerd-font
 {{ if .tiling }}
@@ -109,7 +114,7 @@ if [ -n "$_pkgs" ]; then sudo apt-get update -y && sudo apt-get install -y $_pkg
 # ~/.local/bin (no sudo). After the batch above so curl exists; `mo update` updates it in place.
 [ -e "$HOME/.local/bin/mo" ] || run_url https://raw.githubusercontent.com/tw93/Mole/linux/install.sh bash
 {{ if .gui_apps -}}
-# The font family herdr-app names (no apt package): Nerd Fonts' release tarball, per-user.
+# The Nerd Font family the terminal configs name, for the prompt's icons (no apt package): Nerd Fonts' release tarball, per-user.
 if [ ! -f "$HOME/.local/share/fonts/JetBrainsMono/JetBrainsMonoNLNerdFont-Regular.ttf" ]; then
   mkdir -p "$HOME/.local/share/fonts/JetBrainsMono"
   curl -fsSL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz \
@@ -127,6 +132,21 @@ if ! dpkg -s brave-origin >/dev/null 2>&1; then
   sudo curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources https://brave-browser-apt-release.s3.brave.com/brave-browser.sources
   sudo apt-get update -y && sudo apt-get install -y brave-origin
 fi
+# Ovis app = the agents' client (it carries its own Ovis server and herdr-core): the vendor's .deb
+# per CPU, package ovis-desktop (/opt/Ovis). The folder is opened up so apt's sandbox user reads it.
+if ! dpkg -s ovis-desktop >/dev/null 2>&1; then
+  _deb=$(mktemp -d) && chmod 755 "$_deb"
+  { curl -fsSLo "$_deb/ovis.deb" "https://ovis.sh/Ovis-linux-{{ if eq .chezmoi.arch "arm64" }}arm64{{ else }}x64{{ end }}.deb" && \
+    sudo apt-get install -y "$_deb/ovis.deb"; } || { echo "[ovis] app install failed" >&2; rm -rf "$_deb"; exit 1; }
+  rm -rf "$_deb"
+fi
+{{ if .ssh_server -}}
+# On an SSH server the app starts at login (it has no setting of its own): XDG autostart. An entry
+# that is there already (the box's own, or a dangling link) is left alone.
+_auto="$HOME/.config/autostart/ovis.desktop"
+[ -e "$_auto" ] || [ -L "$_auto" ] || { mkdir -p "${_auto%/*}" && ln -s /usr/share/applications/ovis.desktop "$_auto"; }
+unset _auto
+{{ end -}}
 {{ end -}}
 {{ end -}}
 # ~/.local/bin holds self-installed tools (sheldon, mise).
@@ -153,20 +173,14 @@ mise --cd "$HOME" install --yes
 # Only mise needs the token: keep it out of the vendor installers that run below.
 unset GITHUB_TOKEN
 
-{{ if .cli_tools -}}
-# herdr-core (`hc`): official installer, per-user, into ~/.local/bin (`hc` beside it); self-updates
-# (`hc update`), so guard on it. Not mise: one install path on every OS (Windows can't use mise,
-# see the .ps1). A client's ssh finds it there even off PATH.
+{{ if and .cli_tools .ssh_server -}}
+# herdr-core (`hc`), on an SSH server only: what `hc attach` over SSH and the Ovis server run on (an
+# Ovis app carries its own). Official installer, per-user, into ~/.local/bin (`hc` beside it);
+# self-updates (`hc update`), so guard on it. Not mise: one install path on every OS (Windows can't
+# use mise, see the .ps1), and part 2 pins the Ovis server to this path.
 [ -x "$HOME/.local/bin/herdr-core" ] || run_url https://releases.herdr.dev/core/install.sh sh
 # It adds `hc` only when no `hc` resolves (a leftover mise shim would): ensure it.
 [ -e "$HOME/.local/bin/hc" ] || ln -s herdr-core "$HOME/.local/bin/hc"
-{{ end -}}
-{{ if and .gui_apps (eq .chezmoi.os "linux") -}}
-# herdr-app = the terminal on a Linux client (`gui_apps`; a server keeps just herdr-core; macOS
-# has Rex). Official installer, per-user; self-updates, so guard on it. AFTER herdr-core: it
-# installs a core only when there's none. Needs a desktop session and a Vulkan driver. A warning, not a stop.
-[ -e "${XDG_DATA_HOME:-$HOME/.local/share}/herdr-app/herdr-app" ] || \
-  run_url https://releases.herdr.dev/app/install.sh sh || echo "[herdr-app] install failed - see above"
 {{ end -}}
 
 {{ if .cli_tools -}}

@@ -60,7 +60,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 ## Profiles & OS
 - Profile keys `cli_tools`, `dev_runtimes`, `tiling` (macOS + Windows; Windows sub-key `tiling_autostart`, default true,
   false = komorebi/whkd don't autostart, yasb only), `gui_apps` — plus the
-  `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; hc (herdr-core, herdr-app's daemon) starts at boot;
+  `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; only it gets hc (herdr-core), started at boot; Linux without `gui_apps` adds the Ovis server, a `gui_apps` box starts the Ovis app at sign-in;
   Windows also scoop `no_junction`. Nothing else comes back after a reboot: the user runs `clc` / `clr`, and
   Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoop_dir`/`mise_data_dir` and, with `tiling` on Windows, `server_monitor_sites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
   `chezmoi init` (`.chezmoi.toml.tmpl` → `~/.config/chezmoi/chezmoi.toml`, which overrides
@@ -132,8 +132,14 @@ Render one template: `chezmoi execute-template < <source-file>`.
   `ansi`, ripgrep, starship palette, micro `simple`, vivid `ansi`); never a hex/`colourNNN`, or a
   terminal theme change breaks them. zsh caches vivid's output and feeds completion `list-colors`.
 - fzf-tab REQUIRES `zstyle ':completion:*' menu no` — never `menu select`.
-- **herdr-app = the terminal** on Windows + Linux (Alacritty retired); config notes under herdr below.
-  Its font family must be one the bootstrap installs (`JetBrainsMonoNL Nerd Font`).
+- **Ovis** = the agents' client, one per box. The app (`gui_apps`: Windows installer, macOS .dmg,
+  Linux .deb `ovis-desktop`) is guarded on its exe / `.app` / package (a re-run never reinstalls it;
+  it updates itself) and carries its own server + herdr-core (session `ovis`); with `ssh_server` it
+  starts at sign-in (Startup shortcut / XDG autostart). A Linux `ssh_server` box without `gui_apps`
+  gets the Ovis server (part 2, pinned to the separate herdr-core with `OVIS_RUNTIME`/`OVIS_HC_BIN`,
+  guarded on its `ovis.service` unit). herdr-core runs its core in a user unit of its own
+  (`hc-serve-*`), so `hc.service` and `ovis.service` need no ordering: a restart of either keeps the
+  terminals (measured: three boots, two Ovis restarts). herdr-app is retired (README: by hand).
 - **Rex** = the macOS terminal + multiplexer (and is the multiplexer there): `dot_config/rex/AGENTS.md`.
 - Claude install / plugins / skills: read `dot_claude/AGENTS.md` before editing them.
 
@@ -148,13 +154,10 @@ Render one template: `chezmoi execute-template < <source-file>`.
   so are the `claude remote-control` boot server and psmux. The bootstrap no longer cleans up after them: a box that
   still has a `herdr-server` / `claude-rc` / `psmux-restore` task, a `herdr.service` / `claude-rc.service` unit, the herdr
   Claude hook (`herdr integration uninstall claude`) or scoop's psmux removes it by hand.
-  **herdr-core (`hc`)** = herdr-app's daemon: its official installer
-  on every `cli_tools` box, before herdr-app (whose installer then skips its own core); self-updates (`hc update`).
-  NEVER mise: a client reaches a Windows box's hc by the FIXED path `%LOCALAPPDATA%\Programs\herdr-core`
-  (not PATH), and an elevated sshd session won't follow a junction there (RedirectionGuard). Unix: `~/.local/bin` (a client checks it when PATH has no herdr-core).
-  herdr-app (desktop GUI, Windows + Linux clients: the `gui_apps` profile runs its official installer; servers keep herdr-core only; macOS = Rex): `dot_config/herdr-app/` = herdr's theme set in `themes/`
-  + `modify_settings.json` fills DEFAULTS only (never overwrites a box's own pick). Never manage
-  `layouts/.state/`, `view.json`, `window.json`, `shared.json`: runtime state.
+  **herdr-core (`hc`)** = the terminal-session daemon for SSH: its official installer on a `cli_tools` +
+  `ssh_server` box only (an Ovis app carries its own); self-updates (`hc update`).
+  NEVER mise: the hc-server task and SSH users run the FIXED path `%LOCALAPPDATA%\Programs\herdr-core`
+  (not PATH), and an elevated sshd session won't follow a junction there (RedirectionGuard). Unix: `~/.local/bin` (the Ovis server is pinned to it).
 - `XDG_CONFIG_HOME=~/.config` is persisted on Windows and exported on Unix (`10-env.zsh`).
 - Profile, PSReadLine/PSFzf, starship, load budget: `dot_config/powershell/AGENTS.md`.
   WM: `dot_config/komorebi/AGENTS.md`, `dot_config/yasb/AGENTS.md`.

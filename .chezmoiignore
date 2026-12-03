@@ -52,10 +52,6 @@ tests
 .claude/hooks/usage-guard.ps1
 {{ end }}
 
-# herdr-app only on clients (`gui_apps`) off macOS (Rex there); a server keeps just herdr-core.
-{{ if or (eq .chezmoi.os "darwin") (not .gui_apps) }}
-.config/herdr-app
-{{ end }}
 # The agent-browser / agent-desktop rules follow those tools (`cli_tools`); a headless Linux box
 # (no `gui_apps`) has no desktop to drive.
 {{ if or (not .cli_tools) (and (eq .chezmoi.os "linux") (not .gui_apps)) }}

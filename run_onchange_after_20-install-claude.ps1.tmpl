@@ -167,11 +167,11 @@ if (-not $cgHave) {
 
 {{ if and .ssh_server .cli_tools -}}
 # ssh_server profile (opt-in per machine): herdr-core (`hc`) at logon (with autologon that is right after
-# boot). Nothing else comes back by itself after a reboot: the user opens a terminal and runs
-# `clc` / `clr`.
+# boot), and the Ovis app with gui_apps (part 1's Startup shortcut). No session comes back by itself
+# after a reboot: the user opens a terminal and runs `clc` / `clr`.
 # pwsh -WindowStyle Hidden, NEVER `conhost --headless` (dies at logon, see the agentmemory task).
 # Re-registered only when missing or its action differs. Boxes without ssh_server get none of this.
-# herdr-core (`hc`, part 1's official install): what herdr-app clients and `hc` attach to.
+# herdr-core (`hc`, part 1's official install): what `hc` clients attach to over SSH.
 # `server start` detaches and exits.
 $hcArgs = '-NoLogo -NoProfile -WindowStyle Hidden -Command & "$env:LOCALAPPDATA\Programs\herdr-core\herdr-core.exe" server start'
 $hcTask = Get-ScheduledTask -TaskName 'hc-server' -ErrorAction SilentlyContinue
@@ -201,5 +201,5 @@ if (-not $lockTask -or $lockTask.Actions[0].Arguments -ne $lockArgs) {
 # What a fresh install can't do from inside its own process: the CURRENT terminal still has the
 # old PATH/env, and a terminal that was open during apply hasn't loaded the new font.
 # Nothing above depends on that - this is only for the user's next session.
-Write-Host "`n[bootstrap] Finished. Open a NEW terminal (close and reopen herdr-app) to load PATH, fonts and the PowerShell profile."
+Write-Host "`n[bootstrap] Finished. Open a NEW terminal to load PATH, fonts and the PowerShell profile."
 Complete-Bootstrap 'part 2'

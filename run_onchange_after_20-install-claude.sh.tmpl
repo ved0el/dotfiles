@@ -187,14 +187,15 @@ fi
 {{ end -}}
 
 {{ if and .ssh_server .cli_tools (eq .chezmoi.os "linux") -}}
-# ssh_server profile (Linux, opt-in per machine): herdr-core (`hc`) starts at boot. Nothing else comes
-# back by itself after a reboot: the user opens a terminal and runs `clc` / `clr`.
+# ssh_server profile (Linux, opt-in per machine): herdr-core (`hc`) and, on a box without gui_apps,
+# the Ovis server start at boot. No session comes back by itself after a reboot: the user opens a
+# terminal and runs `clc` / `clr`.
 # Linger starts the user manager at boot, with no login.
 _dir="$HOME/.config/systemd/user"
 if ! systemctl --user show-environment >/dev/null 2>&1; then
-  echo "[sshd] no systemd user session; run \`herdr-core server start\` by hand" >&2
+  echo "[sshd] no systemd user session; run \`herdr-core server start\` by hand{{ if not .gui_apps }} (the Ovis server is not installed: it runs as a user service){{ end }}" >&2
 else
-  # hc.service: herdr-core, what herdr-app clients and `hc` attach to (part 1's official install).
+  # hc.service: herdr-core, what `hc` clients and the Ovis server attach to (part 1's official install).
   # `server start` detaches, hence oneshot.
   _hc=$(cat <<UNIT
 [Unit]
@@ -218,6 +219,22 @@ UNIT
   [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ] || \
     loginctl enable-linger "$USER" 2>/dev/null || sudo loginctl enable-linger "$USER" || \
     fail "[sshd] enable-linger failed (needed to start at boot without a login)"
+{{- if not .gui_apps }}
+  # Ovis server, which the Ovis apps connect to (README: Tailscale or the relay), on a server
+  # without the Ovis app (one Ovis per box: the app runs its own). The vendor's installer, pinned to
+  # the herdr-core above (never herdr): its compiled server in ~/.local/share/ovis, `ovis` in
+  # ~/.local/bin, the user service ovis.service, on hc's `default` session (what `hc attach` shows).
+  # herdr-core runs its core in a unit of its own, so a restart of either service keeps the
+  # terminals. That unit is the guard: a re-run leaves an install alone.
+  if [ ! -e "$_dir/ovis.service" ]; then
+    _s=$(curl --proto '=https' --tlsv1.2 -fsSL https://ovis.sh/install.sh) && \
+      printf '%s\n' "$_s" | env OVIS_RUNTIME=herdr-core OVIS_HC_BIN="$HOME/.local/bin/herdr-core" sh || \
+      fail "[ovis] install failed"
+    unset _s
+  fi
+  # The installer only reports a unit systemd refused: make that a failure.
+  systemctl --user is-enabled --quiet ovis.service || fail "[ovis] ovis.service is missing or not enabled"
+{{- end }}
 fi
 unset _dir _hc
 {{ end -}}

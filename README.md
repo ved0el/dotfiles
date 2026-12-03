@@ -50,7 +50,7 @@ the bootstrap exits non-zero, so the next `chezmoi apply` retries only what's mi
 re-run until it's clean. It stops up front, before changing anything, when run as administrator
 or when winget isn't ready yet (a new account: update "App Installer" in Microsoft Store). Hit the
 GitHub rate limit? `gh auth login` (gh is a mise tool) or set `GITHUB_TOKEN`, then `chezmoi apply`.
-When it's done, open a new terminal (restart herdr-app) to load PATH, fonts and profile. If
+When it's done, open a new terminal to load PATH, fonts and profile. If
 it can't find `pwsh`, sign out and back in: Explorer still holds the PATH from before pwsh was installed.
 
 It asks which profiles to enable, applies the dotfiles, then installs packages and plugins. The
@@ -67,9 +67,9 @@ existing scoop/mise elsewhere is kept, not moved.
 | base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins |
 | **cli_tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, clauth, vivid, …), delta and the global hooks for git |
 | **dev_runtimes** | off | language runtimes via mise (`conf.d/develop.toml.tmpl`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude's `session-report` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
-| **gui_apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + herdr-app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) · Linux: vendor repos (Tailscale, Brave Origin) + herdr-app + JetBrainsMono Nerd Font |
+| **gui_apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + the Ovis app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) + the Ovis app (its .dmg) · Linux: vendor repos (Tailscale, Brave Origin) + the Ovis app (its .deb) + JetBrainsMono Nerd Font |
 | **tiling** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
-| **ssh_server** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes: `hc server start` at boot (herdr-core: what herdr-app and `hc ls`/`hc attach` connect to; hc comes from its official installer on every `cli_tools` box) — Linux: systemd user unit + linger · Windows: logon task (needs autologon; the console is locked right after it). After a reboot nothing else comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). The herdr TUI and `claude remote-control` are retired and the bootstrap does not clean up after them: a box that still has their tasks or units, or herdr's Claude hook, removes them by hand (`AGENTS.md` -> Windows). A box that wants the herdr TUI adds it to its own mise config (`mise use -g herdr`) and installs its Claude hook itself (`herdr integration install claude`) |
+| **ssh_server** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Both OSes (with `cli_tools`): herdr-core (`hc`, its official installer; only an SSH server gets it, an Ovis app carries its own) and `hc server start` at boot (what `hc ls`/`hc attach` connect to) — Linux: systemd user unit + linger, plus, without `gui_apps`, the Ovis server (its installer, on that herdr-core's `default` session; user unit `ovis.service`) for the Ovis apps to connect to · Windows: logon task (needs autologon; the console is locked right after it). With `gui_apps` the Ovis app starts at sign-in instead (Windows: a Startup shortcut; Linux: XDG autostart). After a reboot no session comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). The herdr TUI and `claude remote-control` are retired and the bootstrap does not clean up after them: a box that still has their tasks or units, or herdr's Claude hook, removes them by hand (`AGENTS.md` -> Windows); so does a box with the Ovis herdr plugin (`herdr plugin uninstall devswha.ovis`), or the Ovis installer stops. A box that wants the herdr TUI adds it to its own mise config (`mise use -g herdr`) and installs its Claude hook itself (`herdr integration install claude`) |
 
 Answers are stored in `~/.config/chezmoi/chezmoi.toml`. To change them:
 `chezmoi init --prompt`, then `chezmoi apply`.
@@ -139,11 +139,29 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   unmanaged file in that machine's `~/.claude/rules/`, never into a synced file. A change to the file is
   tested with `python -I tests/rules_eval.py` before it is committed.
 - **Terminal:** macOS = **Rex** (terminal + multiplexer; installed from its appcast, self-updates;
-  config `~/.config/rex/init.lua`). Windows + Linux = **herdr-app** (herdr's desktop app, clients only:
-  the `gui_apps` profile runs its official installer; servers keep just herdr-core): `~/.config/herdr-app` gets herdr's theme set (`themes/`,
-  pick one in Settings) and DEFAULTS only (theme nord, JetBrainsMonoNL Nerd Font 16), filled into the
-  app's `settings.json` when missing, so each box changes them in the app. Claude newline: Alt+Enter
-  or Ctrl+J. fzf, bat, rg, starship, micro, vivid use ANSI colours only, so they follow any theme.
+  config `~/.config/rex/init.lua`). Windows has no managed terminal. fzf, bat, rg, starship, micro,
+  vivid use ANSI colours only, so they follow any theme.
+- **Ovis** (the agents' client: chats, approvals and terminals, from this computer, a browser or a
+  phone), one per box:
+  - The **Ovis app** (`gui_apps`; Windows: its installer, unsigned; macOS: its .dmg; Linux: its .deb)
+    carries its own server and herdr-core (session `ovis`) and updates itself.
+  - The **Ovis server** on a Linux `ssh_server` box without `gui_apps`. The app adds it under
+    Settings -> PCs & devices, through Tailscale (when Tailscale runs there, the installer already
+    ran `tailscale serve`, with no prompt: your own Tailscale devices get in without a code; it
+    printed the command that undoes it) or the Ovis relay (`ovis add` once on the server). Not
+    through the app's SSH "Install and connect": that path installs herdr and a herdr plugin.
+  - On a server other people log in to, any local account counts as that PC until
+    `OVIS_TOKEN=<token>` is in `~/.config/ovis/env` (then `systemctl --user restart ovis`).
+  - The server and its herdr-core don't update themselves: the app's PCs & devices -> Update (or
+    the installer again) and `hc update`.
+  - A box with both the app and `ssh_server` runs two cores: the app's
+    (`ovis`) and the one SSH's `hc` uses (`default`); a session started in one is not in the other.
+  - Only an SSH server gets herdr-core now. Another box that has it from an earlier apply removes it
+    by hand: `hc server stop`, then `%LOCALAPPDATA%\Programs\herdr-core` (+ its User PATH entry) or
+    `~/.local/bin/herdr-core` and `hc`.
+  - herdr-app is retired: a box that still has it removes it by hand
+    (`%LOCALAPPDATA%\Programs\herdr-app` + its Start-menu shortcut, or `~/.local/share/herdr-app`
+    on Linux) and `~/.config/herdr-app`.
 - **Secrets:** never commit them — use chezmoi `encrypted_` files or password-manager template
   functions.
 
@@ -187,7 +205,8 @@ one per line, `#` for comments; the list lives inside `.git`, so it is never com
   starship…) work in an sshd session too (sshd won't follow scoop's `current` junctions).
 - Claude Code finds scoop's Git Bash through
   `CLAUDE_CODE_GIT_BASH_PATH`; WinPS 5.1 gets `RemoteSigned` for CurrentUser (its default blocks scripts).
-- Terminal sessions live in herdr-core (`hc`), which herdr-app attaches to.
+- Terminal sessions live in the Ovis app's own herdr-core; with `ssh_server`, SSH's `hc` uses a
+  separate one (README -> Ovis).
 
 ## Layout
 
