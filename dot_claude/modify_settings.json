@@ -62,6 +62,9 @@
 {{-   end -}}
 {{-   if $keep -}}{{- $_ := set $hk "SessionStart" $keep -}}{{- else -}}{{- $_ := unset $hk "SessionStart" -}}{{- end -}}
 {{- end -}}
+{{- /* The default model is the account's default: a `/model` pick writes `model`, and each apply
+     takes it out again. "default" is not a value: written there, every request fails. */ -}}
+{{- $_ := unset $live "model" -}}
 {{- /* Retired allow entries (security audit): the union above keeps live-only allow entries, so a
      rule dropped from the template, or one too broad (a whole git/npx/find, an rg/head file reader,
      scoop/winget/Remove-Item) that an older apply or a "don't ask again" left live, is removed here.

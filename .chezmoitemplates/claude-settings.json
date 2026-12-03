@@ -1,6 +1,7 @@
 {
   "env": {
     "PONYTAIL_DEFAULT_MODE": "ultra",
+    "CLAUDE_CODE_EFFORT_LEVEL": "max",
     "DISABLE_FEEDBACK_COMMAND": "1",
     "AGENTMEMORY_URL": "http://localhost:{{ includeTemplate "agentmemory-port" . }}"
   },

@@ -70,7 +70,14 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   Union merge: remove a dropped entry from the live file by hand too (or add it to `$retired`).
   Test what rtk auto-allows: `printf '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | rtk hook claude`
   (`"permissionDecision":"allow"` = runs unchecked).
-- **No `model` key**: picking "Default" in `/model` deletes the key, so a tracked value drifts.
+- **Model and effort defaults**: no `model` key, so the account's default model runs; a `/model`
+  pick lasts until the next apply, which unsets it (`model: "default"` is refused: every request
+  fails). Effort is `max` through `env.CLAUDE_CODE_EFFORT_LEVEL`: `effortLevel` and
+  `modelSettings` do not take `max`, and the variable outranks a `/effort` pick, so a lower effort
+  for one session means `CLAUDE_CODE_EFFORT_LEVEL=high claude`.
+- **Themes**: `dot_claude/themes/` -> `~/.claude/themes/`, picked with `/theme` (stored as
+  `custom:<file name>` in the live `theme` key). `catppuccin-mocha.json` is Catppuccin Mocha with
+  each color raised to 4.5:1 (borders 3:1) on `surface0` where the palette falls short.
 - **`teammateMode: "in-process"`**: agent-team teammates stay in the lead's pane
   (no tmux here).
 - **`~/.claude/CLAUDE.md` is managed** (`dot_claude/CLAUDE.md`): the `@RTK.md` import (so rtk

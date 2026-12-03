@@ -99,7 +99,12 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   chezmoi ignores, so it survives `apply`.
 - **Claude settings:** `~/.claude/settings.json` is merged with the tracked keys, so changes
   made in Claude Code survive `apply`. Copy a change into
-  `.chezmoitemplates/claude-settings.json` to share it.
+  `.chezmoitemplates/claude-settings.json` to share it. Two defaults are kept on purpose: the
+  account's default model (an apply takes out a `/model` pick) and effort `max` (set through
+  `CLAUDE_CODE_EFFORT_LEVEL`, which outranks `/effort`; for one lighter session start
+  `CLAUDE_CODE_EFFORT_LEVEL=high claude`).
+- **Claude theme:** `/theme` lists "Catppuccin Mocha" (`dot_claude/themes/`), Mocha's colors
+  raised where they read too faint.
 - **Browsers:** Zen = personal (Firefox-based, so no agent tool can drive it), Brave's default
   profile = your work, and one Brave user-data-dir per agent context or client in
   `~/.local/share/browser-profiles/<name>`. Agents use `agent-browser` (mise; launches Brave via the
@@ -193,7 +198,7 @@ dot_config/mise/conf.d/                      # tools + runtimes (all OSes)
 dot_config/                                  # other tool configs, gated per profile + OS
 dot_local/bin/                               # helper scripts (Unix)
 install.ps1                                  # Windows one-line installer (repo-only)
-dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, rules/desktop.md, statuslines, usage guard
+dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, rules/desktop.md, themes, statuslines, usage guard
 .chezmoi.toml.tmpl, .chezmoiignore           # profile prompts, what applies where
 run_onchange_after_10-install-packages.*     # bootstrap 1: OS packages, mise, wm
 run_onchange_after_20-install-claude.*       # bootstrap 2: Claude Code, plugins, skills
