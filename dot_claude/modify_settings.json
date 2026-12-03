@@ -43,7 +43,7 @@
 {{- $retired := dict
       "skillOverrides" (list "chief-of-staff" "code-review" "diagnosing-bugs" "domain-modeling" "git-guardrails-claude-code" "loop-me" "migrate-to-shoehorn" "prototype" "research" "scaffold-exercises" "setup-pre-commit" "tdd" "teach" "to-questionnaire" "wait-what" "wizard" "writing-beats" "writing-for-agents" "writing-fragments" "writing-shape")
       "hooks" (list "SessionEnd")
-      "env" (list "CLAUDE_MEM_CONTEXT_SHOW_TERMINAL_OUTPUT" "CLAUDE_MEM_WELCOME_HINT_ENABLED" "CLAUDE_MEM_TELEMETRY" "CLAUDE_MEM_TELEMETRY_ERRORS" "ECC_HOOK_PROFILE" "ECC_GATEGUARD" "ECC_INSTINCT_CONFIDENCE_THRESHOLD")
+      "env" (list "CLAUDE_CODE_EFFORT_LEVEL" "CLAUDE_MEM_CONTEXT_SHOW_TERMINAL_OUTPUT" "CLAUDE_MEM_WELCOME_HINT_ENABLED" "CLAUDE_MEM_TELEMETRY" "CLAUDE_MEM_TELEMETRY_ERRORS" "ECC_HOOK_PROFILE" "ECC_GATEGUARD" "ECC_INSTINCT_CONFIDENCE_THRESHOLD")
       "enabledPlugins" (list "claude-mem@thedotmack" "ecc@ecc" "cloudflare@cloudflare" "last30days@last30days-skill")
       "extraKnownMarketplaces" (list "thedotmack" "ecc" "cloudflare" "last30days-skill") -}}
 {{- range $k, $keys := $retired -}}

@@ -85,6 +85,14 @@ if (-not $env:CLAUDECODE) {
   function gl  { git pull @args }
   function gp  { git push @args }
   function clc { claude --continue @args }
+  # A session opened here starts at effort max (why: zsh's 70-aliases.zsh).
+  function claude {
+    $exe = Get-Command claude -CommandType Application -TotalCount 1
+    $asTyped = $args | Where-Object { "$_" -in '-p', '--print', '--effort', '-h', '--help', '-v', '--version' -or "$_" -like '--effort=*' }
+    $pre = if ($asTyped -or "$($args[0])" -cmatch '^[a-z][a-z-]*$') { @() } else { @('--effort', 'max') }
+    # A function hands pipeline input on only when told to; a session typed at the prompt keeps the console.
+    if ($MyInvocation.ExpectingInput) { $input | & $exe @pre @args } else { & $exe @pre @args }
+  }
   if (Get-Command bat -ErrorAction Ignore) {
     Remove-Item Alias:cat -Force -ErrorAction Ignore
     # Piped on: plain text (bat's config forces --color=always and the grid). On screen: colour but

@@ -28,6 +28,18 @@ if [[ -z "$CLAUDECODE" ]] && command -v bat >/dev/null 2>&1; then
   cat() { if [[ -t 1 ]]; then bat --paging=never --style=plain "$@"; else command cat "$@"; fi; }
 fi
 command -v btm >/dev/null 2>&1 && alias top='btm'
+# A session opened here starts at effort max. Settings never keep `max`, and
+# CLAUDE_CODE_EFFORT_LEVEL would also override the effort a skill or agent names. A subcommand
+# (a bare word), print mode or an explicit level runs as typed, and so does Claude's own shell.
+if [[ -z "$CLAUDECODE" ]]; then
+  claude() {
+    local a
+    for a in "$@"; do
+      case $a in -p|--print|--effort|--effort=*|-h|--help|-v|--version) command claude "$@"; return ;; esac
+    done
+    if [[ $1 == [a-z]* && $1 != *[!a-z-]* ]]; then command claude "$@"; else command claude --effort max "$@"; fi
+  }
+fi
 alias clc='claude --continue'
 alias clr='claude --resume'
 
