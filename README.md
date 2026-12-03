@@ -93,6 +93,8 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
 
 - **Usage guard:** at 90% of the 5-hour or the weekly plan limit, Claude is stopped before it starts
   new subagents or workflows and asks you whether to continue; if not, it saves a resume note first.
+- **WSL guard (Windows):** Claude is stopped before it runs `wsl ... $VAR` without `--exec`, which
+  the distro's default shell would expand to an empty value; the message says how to run it instead.
 - **Add a package:** CLI tools go in `dot_config/mise/conf.d/tools.toml.tmpl` (all OSes).
   OS packages go in `run_onchange_after_10-install-packages.{sh,ps1}.tmpl`.
 - **Machine-local tools:** `mise use -g <tool>` writes to `~/.config/mise/config.toml`, which
@@ -225,7 +227,7 @@ dot_config/mise/conf.d/                      # tools + runtimes (all OSes)
 dot_config/                                  # other tool configs, gated per profile + OS
 dot_local/bin/                               # helper scripts (Unix)
 install.ps1                                  # Windows one-line installer (repo-only)
-dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, rules/desktop.md, themes, statuslines, usage guard
+dot_claude/, .chezmoitemplates/              # Claude Code settings, CLAUDE.md, rules/desktop.md, themes, statuslines, usage + WSL guards
 .chezmoi.toml.tmpl, .chezmoiignore           # profile prompts, what applies where
 run_onchange_after_10-install-packages.*     # bootstrap 1: OS packages, mise, wm
 run_onchange_after_20-install-claude.*       # bootstrap 2: Claude Code, plugins, skills

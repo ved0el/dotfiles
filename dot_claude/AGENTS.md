@@ -232,6 +232,18 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   removes the feature's files older than 8 days (top level of that folder, `snapshot*`, `stopped-*`).
   `tests/test_usage_guard.py` checks both twins and the wiring (an uncalled guard fails silently).
 
+## WSL guard
+- A Windows-only `PreToolUse` hook (`hooks/wsl-guard.ps1`, `Bash|PowerShell`) denies a `wsl` call
+  without `-e`/`--exec` whose command holds a `$`. Without `--exec`, wsl.exe hands its command line to
+  the distro's default shell, and the quotes typed in Bash or PowerShell do not survive the Windows
+  command line: that shell expands the `$` before an inner `sh -c` sees it, and the script runs on
+  empty values without an error. The reason names the fix (`--exec sh -c '...'`, or a script file).
+- Each hook has an `if` (`Bash(wsl*)`, `PowerShell(wsl*)`), so pwsh starts only when a command
+  begins with wsl. Claude Code matches the `if` against each command of a compound one (`cd x && wsl
+  ...`) and starts the hook when it cannot parse it; the script finds the wsl call the same way.
+  Silent otherwise; any failure of its own = exit 0. `tests/test_wsl_guard.py` runs it on sample commands and checks the
+  wiring (Windows only, for both tools).
+
 ## Operating model
 - **Where a rule goes.** Always-loaded rules (`~/.claude/CLAUDE.md`, capped at 94 lines) hold facts
   about the owner that a model cannot infer and the session rules that have a behavioural case. A

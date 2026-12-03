@@ -271,7 +271,24 @@
             "timeout": 10
           }
         ]
-      }
+      }{{ if eq .chezmoi.os "windows" }},
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(wsl*)",
+            "command": "pwsh -NoLogo -NoProfile -File \"{{ .chezmoi.homeDir }}/.claude/hooks/wsl-guard.ps1\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(wsl*)",
+            "command": "pwsh -NoLogo -NoProfile -File \"{{ .chezmoi.homeDir }}/.claude/hooks/wsl-guard.ps1\"",
+            "timeout": 10
+          }
+        ]
+      }{{ end }}
     ]
   },
   "teammateMode": "in-process",

@@ -48,3 +48,5 @@ jobs:
         run: python3 -I tests/test_usage_guard.py
       - name: clauth daemon set-up (every OS's bootstrap part 2, against fakes)
         run: python3 -I tests/test_clauth_daemon.py
+      - name: WSL guard (the hook on sample commands, and its Windows-only wiring)
+        run: python3 -I tests/test_wsl_guard.py

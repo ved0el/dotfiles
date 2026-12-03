@@ -50,6 +50,7 @@ tests
 .config/starship.toml
 .claude/statusline.ps1
 .claude/hooks/usage-guard.ps1
+.claude/hooks/wsl-guard.ps1
 {{ end }}
 
 # The agent-browser / agent-desktop rules follow those tools (`cli_tools`); a headless Linux box

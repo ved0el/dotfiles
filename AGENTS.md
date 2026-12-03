@@ -52,9 +52,9 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `dot_config/powershell/profile.ps1`, `dot_config/starship.toml` | Windows shell |
 | `dot_config/mise/conf.d/*.toml` | tools/runtimes, all OSes |
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
-| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), `themes/` (`/theme`), statuslines, usage-guard hook (`dot_claude/AGENTS.md`) |
+| `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), `themes/` (`/theme`), statuslines, usage-guard and WSL-guard hooks (`dot_claude/AGENTS.md`) |
 | `dot_local/bin/` | helper scripts (Unix) |
-| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard) and `test_clauth_daemon.py` (clauth's daemon set-up, and the retry of part 2's other service units); the last two run in CI `lint`; repo-only, chezmoi-ignored |
+| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard), `test_clauth_daemon.py` (clauth's daemon set-up, and the retry of part 2's other service units) and `test_wsl_guard.py` (the WSL guard); the last three run in CI `lint`; repo-only, chezmoi-ignored |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
 
 ## Profiles & OS

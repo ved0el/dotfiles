@@ -8,7 +8,8 @@ its commit (`git log -S`).
   script, `apply --dry-run`, NEVER-rules `--selftest` + `--scan` (run as `python3 -I`, isolated mode), the sensitive-terms git hooks
   `--selftest` (`dot_config/git/AGENTS.md`), `tests/test_usage_guard.py` (both usage-guard twins and
   their wiring; needs `pwsh`, `sh`, `bash`, `jq`, chezmoi; `dot_claude/AGENTS.md` -> Usage guard), `tests/test_clauth_daemon.py` (clauth's daemon set-up per OS, against
-  fakes; needs chezmoi, `sh`, `pwsh`). `--scan` renders the Claude settings with chezmoi, so
+  fakes; needs chezmoi, `sh`, `pwsh`), `tests/test_wsl_guard.py` (the WSL guard on sample commands and
+  its Windows-only wiring; needs `pwsh`, chezmoi; `dot_claude/AGENTS.md` -> WSL guard). `--scan` renders the Claude settings with chezmoi, so
   the install step pins its version (`-t vX.Y.Z`; bump it together with a render check).
 - **`e2e.yml`**: real `chezmoi init --apply` on ubuntu x64, ubuntu arm64 (the Raspberry Pi's
   only check for missing linux-arm64 assets), macOS and Windows. **Path-filtered** to what changes
