@@ -6,7 +6,8 @@ config; state, cache and destination in temp folders), then:
   - Unix (.sh): runs the whole rendered script with sh, a temp folder as home and a PATH of fakes
     (systemctl, launchctl, mise, clauth, claude, curl, ... log their argv and touch nothing), and
     checks the unit / LaunchAgent it wrote and the calls it made: first run, unchanged re-run,
-    changed file, no systemd user session.
+    changed file, no systemd user session, a service-manager call that fails on run 1 (run 2 must
+    redo it), and no kill of a clauth process it did not start.
   - Windows (.ps1): parses the render with Windows PowerShell 5.1's parser (else pwsh's), runs the
     top-level statements that set up `clauth daemon` / `clauth-daemon` against fake ScheduledTasks
     cmdlets, then runs the registered action's command against a fake daemon and a fake Start-Sleep.
@@ -19,6 +20,7 @@ Checks that need PowerShell are skipped, with a note, when neither powershell.ex
 Standard library only.
 """
 
+import fnmatch
 import json
 import os
 import plistlib
@@ -58,7 +60,12 @@ COMBOS = {  # name -> (os, arch, cli_tools)
     "darwin.off": ("darwin", "arm64", False),
 }
 FAKES = ("systemctl", "launchctl", "loginctl", "sudo", "mise", "clauth", "claude", "rtk", "npx", "curl", "wget",
-         "bash", "codegraph", "agentmemory", "herdr-core", "tailscale", "ovis", "plutil", "id")
+         "bash", "codegraph", "agentmemory", "herdr-core", "tailscale", "ovis", "plutil", "id", "pkill", "killall",
+         "taskkill")
+# Commands that stop a process by name or pid (requirement 6: never one the script did not start). In PowerShell
+# `kill` and `spps` are aliases of Stop-Process; in sh `kill` is a builtin, so no fake sees it.
+KILLERS = ("kill", "pkill", "killall", "taskkill", "Stop-Process", "spps")
+KILL_RE = re.compile(r"(?i)(?:^|[\s;&|({`/\\])(?:" + "|".join(KILLERS) + r")(?:\.exe)?(?=$|[\s;)}])")
 # systemctl verbs that only read; any other call naming the unit changes something.
 SYSTEMCTL_READ = {"is-active", "is-enabled", "is-failed", "status", "show", "cat", "list-units", "list-unit-files"}
 
@@ -181,8 +188,28 @@ FAKE_SH = r"""#!/bin/sh
 u=0; [ -e "$HOME/%(unit)s" ] && u=1
 p=0; [ -e "$HOME/%(plist)s" ] && p=1
 { printf '%%s\037%%s%%s' "%(name)s" "$u" "$p"; for a in "$@"; do printf '\037%%s' "$a"; done; printf '\n'; } >> "$FAKE_LOG"
+# FAKE_FAIL: ';'-separated sh patterns over "name args"; a matching call fails (exit 1).
+call="%(name)s $*"
+if [ -n "${FAKE_FAIL:-}" ]; then
+  set -f; IFS=';'
+  for pat in $FAKE_FAIL; do case "$call" in $pat) exit 1 ;; esac; done
+  set +f; unset IFS
+fi
 case "%(name)s" in
-  systemctl) [ "$FAKE_SYSTEMD" = 0 ] && exit 0; exit 1 ;;
+  # The service managers keep state in the temp home between runs, so a query reflects a call that failed.
+  systemctl) [ "$FAKE_SYSTEMD" = 0 ] || exit 1
+    case " $* " in
+      *" is-enabled "*) [ -e "$HOME/.fake-enabled" ] || exit 1 ;;
+      *" is-active "*) [ -e "$HOME/.fake-active" ] || exit 3 ;;
+      *" enable "*" --now "*) : > "$HOME/.fake-enabled"; : > "$HOME/.fake-active" ;;
+      *" enable "*) : > "$HOME/.fake-enabled" ;;
+      *"start "*) : > "$HOME/.fake-active" ;;
+    esac ;;
+  launchctl) case " $* " in
+      *" print "*|*" list "*) [ -e "$HOME/.fake-loaded" ] || exit 113 ;;
+      *" bootstrap "*) : > "$HOME/.fake-loaded" ;;
+      *" bootout "*) rm -f "$HOME/.fake-loaded" ;;
+    esac ;;
   curl|wget) exit 1 ;;
   id) if [ "$1" = "-u" ]; then echo %(uid)s; else echo %(user)s; fi ;;
   claude) case "$*" in *--json*) echo '[]' ;; esac ;;
@@ -202,13 +229,15 @@ def make_fakes(ctx):
     return d
 
 
-def sh_env(ctx, home, log, systemd):
+def sh_env(ctx, home, log, systemd, fail=None):
     env = {"PATH": os.pathsep.join([str(ctx.fakes)] + ctx.sysdirs), "HOME": fwd(home), "USER": FAKE_USER,
            "LOGNAME": FAKE_USER, "SHELL": "/bin/sh", "LANG": "C", "LC_ALL": "C", "FAKE_LOG": fwd(log),
            "FAKE_SYSTEMD": "0" if systemd else "1", "TMPDIR": fwd(ctx.tmp), "TMP": str(ctx.tmp), "TEMP": str(ctx.tmp)}
     for k in ("SYSTEMROOT", "SystemRoot", "WINDIR"):
         if k in os.environ:
             env[k] = os.environ[k]
+    if fail:
+        env["FAKE_FAIL"] = fail
     return env
 
 
@@ -229,8 +258,11 @@ def assert_fakes(ctx):
 
 
 class Run:
-    def __init__(self, rc, out, err, calls):
+    def __init__(self, rc, out, err, calls, fail=None):
         self.rc, self.out, self.err, self.calls = rc, out, err, calls
+        # the calls the fakes failed (FAKE_FAIL), matched as the fake does
+        self.failed = [c for c in calls if fail and any(
+            fnmatch.fnmatchcase(" ".join([c["name"], *c["args"]]), p) for p in fail.split(";"))]
 
     def of(self, name):
         return [c for c in self.calls if c["name"] == name]
@@ -239,12 +271,12 @@ class Run:
         return [" ".join(c["args"]) for c in self.of(name)] or "none"
 
 
-def run_sh(ctx, script, home, systemd=True):
+def run_sh(ctx, script, home, systemd=True, fail=None):
     assert_fakes(ctx)
     log = home.parent / f"{home.name}.log"
     log.write_bytes(b"")
     try:
-        r = subprocess.run([ctx.sh, str(script)], env=sh_env(ctx, home, log, systemd), cwd=str(home),
+        r = subprocess.run([ctx.sh, str(script)], env=sh_env(ctx, home, log, systemd, fail), cwd=str(home),
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         raise Fail("the rendered script timed out")
@@ -254,7 +286,7 @@ def run_sh(ctx, script, home, systemd=True):
         if len(parts) >= 2:
             calls.append({"name": parts[0], "unit": parts[1][:1] == "1", "plist": parts[1][1:2] == "1",
                           "args": parts[2:]})
-    return Run(r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace"), calls)
+    return Run(r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace"), calls, fail)
 
 
 def need_ok(run, what):
@@ -268,6 +300,40 @@ def verb(args):
 
 def names(args, s):
     return any(s in a for a in args)
+
+
+def retry_check(ctx, name, rel, pat, applied):
+    """Run 1: the calls matching pat fail, so the script must exit non-zero (chezmoi re-runs it only then).
+    Run 2, same home, every call working: applied(run 2) must be None and ~/rel in place."""
+    def f():
+        home, script = ctx.dir("home-"), rendered(ctx, name)[1]
+        run1 = run_sh(ctx, script, home, fail=pat)
+        if not run1.failed:
+            return f"run 1 made no call matching {pat!r}, so nothing failed; calls: {[c['name'] for c in run1.calls]}"
+        errs = []
+        if run1.rc == 0:
+            errs.append(f"run 1 exited 0 after {[' '.join(c['args']) for c in run1.failed]} failed "
+                        "(chezmoi would never run it again)")
+        run2 = run_sh(ctx, script, home)
+        need_ok(run2, "run 2")
+        e = applied(run2)
+        if e:
+            errs.append(f"run 2: {e}")
+        if not (home / rel).is_file():
+            errs.append(f"run 2: no ~/{rel}")
+        return "; ".join(errs) or None
+    return f
+
+
+def kill_check(ctx, name):
+    """A run that sets the daemon up kills no clauth process by a command a fake sees (pkill, killall, taskkill)."""
+    def f():
+        run = run_sh(ctx, rendered(ctx, name)[1], ctx.dir("home-"))
+        need_ok(run, "first run")
+        bad = [" ".join([c["name"], *c["args"]]) for c in run.calls if c["name"] in KILLERS and names(c["args"], "clauth")]
+        bad += [" ".join(c["args"]) for c in run.of("clauth") if "--replace" in c["args"]]
+        return f"stops a clauth process it did not start: {bad}" if bad else None
+    return (f"R6.no-kill-call.{name}", "first run: no pkill/killall/taskkill of clauth, no `clauth daemon --replace`", f)
 
 
 # systemd
@@ -415,6 +481,13 @@ def linux_on_checks(ctx, name):
         (f"{p}.unchanged", "second run with the same unit: not rewritten, no systemctl change", unchanged),
         (f"{p}.changed", "a unit with other content: rewritten, daemon-reload, enable, (re)start", changed),
         (f"{p}.no-systemd", "no systemd user session: nothing written or started, a hint on stderr, exit 0", no_systemd),
+    ] + [
+        (f"{p}.retry-{what}", f"run 1: `systemctl {what}` fails, exit non-zero; run 2: daemon-reload, enable, "
+                              "(re)start again, exit 0, unit in place",
+         retry_check(ctx, name, UNIT_REL, pat, systemctl_applied))
+        for what, pat in (("daemon-reload", "systemctl *daemon-reload*"),
+                          ("enable", "systemctl * enable *"),
+                          ("start", "systemctl *start *clauth-daemon*;systemctl * enable *--now*"))
     ]
 
 
@@ -519,6 +592,9 @@ def darwin_on_checks(ctx, name):
         (f"{p}.apply", f"first run: plist written, then launchctl bootstrap gui/<uid>; exit 0", apply),
         (f"{p}.unchanged", "second run with the same plist: not rewritten, no launchctl change", unchanged),
         (f"{p}.changed", "a plist with other content: rewritten, bootout of the old one, bootstrap", changed),
+        (f"{p}.retry-bootstrap", "run 1: `launchctl bootstrap` fails, exit non-zero; run 2: bootstrap gui/<uid> "
+                                 "again, exit 0, plist in place",
+         retry_check(ctx, name, PLIST_REL, "launchctl *bootstrap*", lambda r: launchctl_applied(r, need_bootout=False))),
     ]
 
 
@@ -602,15 +678,18 @@ function Register-ScheduledTask { param($TaskName, $Action, $Trigger, $Settings,
 foreach ($n in 'Start-ScheduledTask', 'Stop-ScheduledTask', 'Unregister-ScheduledTask', 'Enable-ScheduledTask', 'Disable-ScheduledTask', 'Set-ScheduledTask') {
   Set-Item "function:global:$n" ([scriptblock]::Create("param(`$TaskName) Write-Call '$n' @{ TaskName = `"`$TaskName`" }"))
 }
-foreach ($n in 'schtasks', 'conhost', 'Start-Process', 'mise', 'clauth', 'pwsh', 'powershell', 'cmd', 'wscript', 'python', 'pythonw') {
+foreach ($n in 'schtasks', 'conhost', 'Start-Process', 'mise', 'clauth', 'pwsh', 'powershell', 'cmd', 'wscript', 'python', 'pythonw',
+               'Stop-Process', 'taskkill', 'kill', 'spps') {
   Set-Item "function:global:$n" ([scriptblock]::Create("Write-Call '$n' @{ args = @(`$args | ForEach-Object { `"`$_`" }) }"))
 }
 function Invoke-Step { param($Name, $Block, $Hint)
   try { & $Block | Out-Null } catch { Write-Call 'StepFailed' @{ Name = "$Name"; Error = "$($_.Exception.Message)" } } }
 foreach ($n in 'Get-ScheduledTask', 'New-ScheduledTaskAction', 'New-ScheduledTaskTrigger', 'New-ScheduledTaskSettingsSet', 'New-ScheduledTask',
                'Register-ScheduledTask', 'Start-ScheduledTask', 'Stop-ScheduledTask', 'Unregister-ScheduledTask', 'schtasks', 'conhost',
-               'Start-Process', 'mise', 'clauth', 'Invoke-Step') {
-  if ((Get-Command $n).CommandType -ne 'Function') { throw "NOT FAKED: $n" }
+               'Start-Process', 'mise', 'clauth', 'Invoke-Step', 'Stop-Process', 'kill', 'spps', 'taskkill') {
+  $c = Get-Command $n
+  if ($c.CommandType -eq 'Alias') { $c = Get-Command $c.Definition }
+  if ($c.CommandType -ne 'Function') { throw "NOT FAKED: $n" }
 }
 """
 
@@ -786,10 +865,16 @@ def windows_on_checks(ctx, name):
         bad += [c["cmd"] for c in calls if c["cmd"] == "schtasks"]
         return f"the task with the same action was touched: {bad}" if bad else None
 
-    def changed():
-        a = dict(task_action(ctx, name))
-        a["Arguments"] = a["Arguments"] + " -stale"
-        calls = ps_block_run(ctx, name, existing=a)
+    def changed(field, stale):
+        def f():
+            a = dict(task_action(ctx, name))
+            if stale(a[field]) == a[field]:
+                return f"cannot make a stale {field} from {a[field]!r}"
+            a[field] = stale(a[field])
+            return reregistered(ps_block_run(ctx, name, existing=a))
+        return f
+
+    def reregistered(calls):
         reg = ours(calls, "Register-ScheduledTask")
         if len(reg) != 1:
             return f"want one Register-ScheduledTask clauth-daemon, got {len(reg)}"
@@ -805,7 +890,10 @@ def windows_on_checks(ctx, name):
                       "--headless), no execution time limit, started after registering", task),
         (f"{p}.restart", f"the action runs the daemon again within {MAX_LOOP_GAP_S} s of each exit", restart),
         (f"{p}.unchanged", "a task with the same action: not registered or started again", unchanged),
-        (f"{p}.changed", "a task with another action: registered again, then started", changed),
+        (f"{p}.changed", "a task with other arguments: registered again, then started",
+         changed("Arguments", lambda v: v + " -stale")),
+        (f"{p}.changed-exe", "a task with the same arguments but another executable: registered again, then started",
+         changed("Execute", lambda v: "cmd.exe" if v.lower() == "powershell.exe" else "powershell.exe")),
     ]
 
 
@@ -821,6 +909,20 @@ def windows_off_check(ctx, name):
     return (f"R5.{name}", "no clauth-daemon task set-up in the rendered .ps1", f)
 
 
+def windows_kill_check(ctx, name):
+    """The clauth statements, on a first run and over a task with another action, stop only their own task."""
+    def f():
+        a = dict(task_action(ctx, name))
+        a["Arguments"] += " -stale"
+        runs = {"first run": first_registration(ctx, name)[0], "over a changed task": ps_block_run(ctx, name, existing=a)}
+        bad = [f"{w}: {c['cmd']} {c['data']}" for w, calls in runs.items() for c in calls
+               if c["cmd"] in KILLERS
+               or (c["cmd"] == "Stop-ScheduledTask" and c["data"].get("TaskName") != "clauth-daemon")]
+        return f"stops what it did not start: {bad}" if bad else None
+    return (f"R6.no-kill-call.{name}", "the clauth-daemon statements call no Stop-Process / taskkill; the only stop "
+                                      "is Stop-ScheduledTask clauth-daemon", f)
+
+
 # --- every render ---------------------------------------------------------------------------
 
 def no_replace_check(ctx, name):
@@ -828,6 +930,16 @@ def no_replace_check(ctx, name):
         bad = [ln.strip() for ln in code_lines(rendered(ctx, name)[1]) if DAEMON_RE.search(ln) and "--replace" in ln]
         return f"`clauth daemon --replace`: {bad}" if bad else None
     return (f"R6.{name}", "no `clauth daemon --replace` in the rendered script", f)
+
+
+def no_kill_check(ctx, name):
+    """No kill-family command from the first to the last code line naming clauth (a pid can come from a line above)."""
+    def f():
+        lines = code_lines(rendered(ctx, name)[1])
+        idx = [i for i, ln in enumerate(lines) if "clauth" in ln.lower()]
+        bad = [ln.strip() for ln in lines[idx[0]:idx[-1] + 1] if KILL_RE.search(ln)] if idx else []
+        return f"stops a process by name or pid: {bad}" if bad else None
+    return (f"R6.no-kill.{name}", "no kill/pkill/killall/taskkill/Stop-Process in the rendered clauth lines", f)
 
 
 def syntax_check(ctx, name):
@@ -875,7 +987,9 @@ def main():
         checks += linux_on_checks(ctx, "linux-amd64.on")
         checks += [unix_absent_check(ctx, "linux-arm64.on", "R3"), unix_absent_check(ctx, "linux-amd64.off", "R5")]
         checks += darwin_on_checks(ctx, "darwin.on") + [unix_absent_check(ctx, "darwin.off", "R5")]
-        checks += [no_replace_check(ctx, n) for n in COMBOS] + [syntax_check(ctx, n) for n in COMBOS]
+        checks += [windows_kill_check(ctx, "windows.on"), kill_check(ctx, "linux-amd64.on"), kill_check(ctx, "darwin.on")]
+        checks += [no_replace_check(ctx, n) for n in COMBOS] + [no_kill_check(ctx, n) for n in COMBOS]
+        checks += [syntax_check(ctx, n) for n in COMBOS]
 
         def run_one(check):
             try:
