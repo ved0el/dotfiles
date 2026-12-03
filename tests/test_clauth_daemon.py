@@ -15,6 +15,8 @@ config; state, cache and destination in temp folders), then:
     cmdlets, then runs the registered action's command against a fake daemon (counted only for
     `clauth daemon`, direct or through a fake `mise exec`) and a fake Start-Sleep.
   - every rendered .sh passes `sh -n`, every rendered .ps1 parses without errors.
+  - the other units and LaunchAgents part 2 writes (agentmemory's, hc.service) follow the same retry rule:
+    a service-manager call that fails after the write fails the script, and the next run redoes it.
 
     python -I tests/test_clauth_daemon.py
 
@@ -47,6 +49,11 @@ TIMEOUT = 120
 UNIT_REL = ".config/systemd/user/clauth-daemon.service"
 PLIST_REL = "Library/LaunchAgents/local.clauth-daemon.plist"
 LABEL = "local.clauth-daemon"
+# The other units and LaunchAgents part 2 writes; they follow the same retry rule (R8).
+AM_UNIT_REL = ".config/systemd/user/agentmemory.service"
+AM_PLIST_REL = "Library/LaunchAgents/local.agentmemory.plist"
+HC_UNIT_REL = ".config/systemd/user/hc.service"
+FILES = (UNIT_REL, PLIST_REL, AM_UNIT_REL, AM_PLIST_REL, HC_UNIT_REL)  # the fakes log which of these exist
 FAKE_UID = "4242"
 FAKE_USER = "fakeuser"
 FAKE_DOMAIN = "FAKEDOM"
@@ -57,7 +64,7 @@ SYSTEMD_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 LAUNCHD_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 # `clauth daemon` as a command: bare, by absolute path, quoted, or behind `mise ... exec --`.
 DAEMON_RE = re.compile(r"""(?:^|[\s/\\"'])clauth(?:\.exe)?["']?\s+daemon(?=$|[\s"';)}])""", re.I)
-COMBOS = {  # name -> (os, arch, cli_tools)
+COMBOS = {  # name -> (os, arch, cli_tools[, more template data])
     "windows.on": ("windows", "amd64", True),
     "windows.off": ("windows", "amd64", False),
     "linux-amd64.on": ("linux", "amd64", True),
@@ -65,6 +72,10 @@ COMBOS = {  # name -> (os, arch, cli_tools)
     "linux-arm64.on": ("linux", "arm64", True),
     "darwin.on": ("darwin", "arm64", True),
     "darwin.off": ("darwin", "arm64", False),
+    # agentmemory's unit / LaunchAgent (dev_runtimes) and hc.service (ssh_server); gui_apps keeps the Ovis
+    # server's install, a download, out of the Linux run.
+    "linux-amd64.services": ("linux", "amd64", True, {"dev_runtimes": True, "ssh_server": True, "gui_apps": True}),
+    "darwin.services": ("darwin", "arm64", True, {"dev_runtimes": True}),
 }
 FAKES = ("systemctl", "launchctl", "loginctl", "sudo", "mise", "clauth", "claude", "rtk", "npx", "curl", "wget",
          "bash", "codegraph", "agentmemory", "herdr-core", "tailscale", "ovis", "plutil", "id", "pkill", "killall",
@@ -153,15 +164,15 @@ def fwd(p):
 
 def render(ctx, name):
     """Render the part-2 template for COMBOS[name] from THIS checkout; return (kind, path of the render)."""
-    o, arch, cli = COMBOS[name]
+    o, arch, cli, *more = COMBOS[name]
     kind = "ps1" if o == "windows" else "sh"
     d = ctx.dir(f"render-{name}-")
     (d / "chezmoi.toml").write_text("", encoding="utf-8")
     t = fwd(d)
+    data = {"chezmoi": {"os": o, "arch": arch}, "cli_tools": cli, **(more[0] if more else {})}
     cmd = [ctx.chez, "--config", f"{t}/chezmoi.toml", "--persistent-state", f"{t}/state.boltdb",
            "--cache", f"{t}/cache", "--source", fwd(REPO), "--destination", f"{t}/dest",
-           "--override-data", json.dumps({"chezmoi": {"os": o, "arch": arch}, "cli_tools": cli}),
-           "execute-template"]
+           "--override-data", json.dumps(data), "execute-template"]
     try:
         r = subprocess.run(cmd, input=TEMPLATES[kind].read_bytes(), capture_output=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -191,10 +202,9 @@ def code_lines(path):
 # --- Unix: the rendered script against fakes -----------------------------------------------
 
 FAKE_SH = r"""#!/bin/sh
-# Test fake: logs its argv (unit-file and plist presence first) and touches nothing.
-u=0; [ -e "$HOME/%(unit)s" ] && u=1
-p=0; [ -e "$HOME/%(plist)s" ] && p=1
-{ printf '%%s\037%%s%%s' "%(name)s" "$u" "$p"; for a in "$@"; do printf '\037%%s' "$a"; done; printf '\n'; } >> "$FAKE_LOG"
+# Test fake: logs its argv (which of the service files exist first, one 0/1 each) and touches nothing.
+f=; for r in %(files)s; do if [ -e "$HOME/$r" ]; then f="${f}1"; else f="${f}0"; fi; done
+{ printf '%%s\037%%s' "%(name)s" "$f"; for a in "$@"; do printf '\037%%s' "$a"; done; printf '\n'; } >> "$FAKE_LOG"
 # FAKE_FAIL: ';'-separated sh patterns over "name args"; a matching call fails (exit 1).
 call="%(name)s $*"
 if [ -n "${FAKE_FAIL:-}" ]; then
@@ -241,7 +251,7 @@ def make_fakes(ctx):
     for n in FAKES:
         f = d / n
         with open(f, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(FAKE_SH % {"name": n, "unit": UNIT_REL, "plist": PLIST_REL, "uid": FAKE_UID, "user": FAKE_USER})
+            fh.write(FAKE_SH % {"name": n, "files": " ".join(FILES), "uid": FAKE_UID, "user": FAKE_USER})
         f.chmod(0o755)
     return d
 
@@ -305,8 +315,9 @@ def read_log(log):
     for ln in log.read_bytes().decode("utf-8", "replace").splitlines():
         parts = ln.split("\x1f")
         if len(parts) >= 2:
-            calls.append({"name": parts[0], "unit": parts[1][:1] == "1", "plist": parts[1][1:2] == "1",
-                          "args": parts[2:]})
+            present = {rel: parts[1][i:i + 1] == "1" for i, rel in enumerate(FILES)}
+            calls.append({"name": parts[0], "unit": present[UNIT_REL], "plist": present[PLIST_REL],
+                          "present": present, "args": parts[2:]})
     return calls
 
 
@@ -440,16 +451,16 @@ def unit_errors(text):
     return errs
 
 
-def systemctl_applied(run):
+def systemctl_applied(run, unit="clauth-daemon", rel=UNIT_REL):
     """None when the unit was loaded after its write: daemon-reload (file present), enable, (re)start."""
     calls = [c for c in run.of("systemctl") if "show-environment" not in c["args"]]
-    reload_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "daemon-reload" and c["unit"]]
-    enable_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "enable" and names(c["args"], "clauth-daemon")]
-    start_i = [i for i, c in enumerate(calls) if names(c["args"], "clauth-daemon") and (
+    reload_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "daemon-reload" and c["present"][rel]]
+    enable_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "enable" and names(c["args"], unit)]
+    start_i = [i for i, c in enumerate(calls) if names(c["args"], unit) and (
         verb(c["args"]) in ("start", "restart", "reload-or-restart")
         or (verb(c["args"]) == "enable" and "--now" in c["args"]))]
     if not reload_i or not enable_i or not start_i:
-        return ("want daemon-reload (after the write), enable and (re)start of clauth-daemon; systemctl calls: "
+        return (f"want daemon-reload (after the write), enable and (re)start of {unit}; systemctl calls: "
                 f"{run.brief('systemctl')}")
     if not reload_i[0] < enable_i[-1] <= start_i[-1]:
         return f"wrong order (want daemon-reload, enable, (re)start): {run.brief('systemctl')}"
@@ -554,16 +565,16 @@ def linux_on_checks(ctx, name):
 
 # launchd
 
-def launchctl_applied(run, need_bootout):
+def launchctl_applied(run, need_bootout, rel=PLIST_REL, label=LABEL):
     calls = run.of("launchctl")
     boot_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "bootstrap" and f"gui/{FAKE_UID}" in c["args"]
-              and any(fwd(a).endswith(PLIST_REL) for a in c["args"]) and c["plist"]]
+              and any(fwd(a).endswith(rel) for a in c["args"]) and c["present"][rel]]
     out_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "bootout"
-             and (names(c["args"], LABEL) or any(fwd(a).endswith(PLIST_REL) for a in c["args"]))]
+             and (names(c["args"], label) or any(fwd(a).endswith(rel) for a in c["args"]))]
     if not boot_i:
-        return f"want `launchctl bootstrap gui/<uid> ~/{PLIST_REL}` after the write; launchctl calls: {run.brief('launchctl')}"
+        return f"want `launchctl bootstrap gui/<uid> ~/{rel}` after the write; launchctl calls: {run.brief('launchctl')}"
     if need_bootout and not [i for i in out_i if i < boot_i[-1]]:
-        return f"want a bootout of {LABEL} before the bootstrap; launchctl calls: {run.brief('launchctl')}"
+        return f"want a bootout of {label} before the bootstrap; launchctl calls: {run.brief('launchctl')}"
     if [i for i in out_i if i > boot_i[-1]]:
         return f"a bootout after the bootstrap: {run.brief('launchctl')}"
     return None
@@ -670,6 +681,29 @@ def darwin_on_checks(ctx, name):
                                  "again, exit 0, plist in place",
          retry_check(ctx, name, PLIST_REL, "launchctl *bootstrap*", lambda r: launchctl_applied(r, need_bootout=False))),
     ]
+
+
+def service_retry_checks(ctx):
+    """R8: the other units and LaunchAgents part 2 writes (agentmemory, hc.service) follow the same retry rule."""
+    lx, mac = "linux-amd64.services", "darwin.services"
+    out = []
+    for unit, rel, pats in (
+            ("agentmemory.service", AM_UNIT_REL, (("daemon-reload", "systemctl *daemon-reload*"),
+                                                  ("enable", "systemctl * enable *agentmemory*"),
+                                                  ("restart", "systemctl *restart *agentmemory*"))),
+            ("hc.service", HC_UNIT_REL, (("daemon-reload", "systemctl *daemon-reload*"),
+                                         ("enable", "systemctl * enable *hc.service*")))):
+        for what, pat in pats:
+            out.append((f"R8.{lx}.{unit}.retry-{what}",
+                        f"run 1: `systemctl {what}` fails, exit non-zero; run 2: daemon-reload, enable and (re)start "
+                        f"of {unit} again, exit 0, ~/{rel} in place",
+                        retry_check(ctx, lx, rel, pat, lambda r, u=unit, f=rel: systemctl_applied(r, u, f))))
+    out.append((f"R8.{mac}.agentmemory.retry-bootstrap",
+                f"run 1: `launchctl bootstrap` fails, exit non-zero; run 2: bootstrap gui/<uid> ~/{AM_PLIST_REL} "
+                "again, exit 0, plist in place",
+                retry_check(ctx, mac, AM_PLIST_REL, "launchctl *bootstrap*",
+                            lambda r: launchctl_applied(r, False, AM_PLIST_REL, "local.agentmemory"))))
+    return out
 
 
 def unix_absent_check(ctx, name, req):
@@ -1036,7 +1070,7 @@ def syntax_check(ctx, name):
 
 def real_paths():
     out = {}
-    for rel in (UNIT_REL, PLIST_REL):
+    for rel in FILES:
         p = REAL_HOME / rel
         out[rel] = p.stat().st_mtime if p.exists() else None
     return out
@@ -1070,6 +1104,7 @@ def main():
         checks += [windows_kill_check(ctx, "windows.on"), kill_check(ctx, "linux-amd64.on"), kill_check(ctx, "darwin.on")]
         checks += [no_replace_check(ctx, n) for n in COMBOS] + [no_kill_check(ctx, n) for n in COMBOS]
         checks += [syntax_check(ctx, n) for n in COMBOS]
+        checks += service_retry_checks(ctx)
 
         def run_one(check):
             try:
@@ -1082,7 +1117,8 @@ def main():
         with ThreadPoolExecutor(max_workers=min(8, (os.cpu_count() or 2) * 2)) as pool:
             results = list(pool.map(run_one, checks))
         after = real_paths()
-        checks.append(("HOME.real-untouched", f"the real ~/{UNIT_REL} and ~/{PLIST_REL} are untouched", None))
+        checks.append(("HOME.real-untouched", "the real home's service files (" + ", ".join(FILES) + ") are untouched",
+                       None))
         results.append(None if after == before else f"changed under the real home: {before} -> {after}")
 
         failed = skipped = 0

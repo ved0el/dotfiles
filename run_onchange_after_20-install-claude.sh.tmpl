@@ -91,7 +91,8 @@ unset _entry _repo _rest _spec _anchor
 # and removed below): a systemd user unit (Linux) / LaunchAgent (macOS). It detaches its engine and exits,
 # so oneshot + RemainAfterExit / AbandonProcessGroup keep the engine alive; CI=1 keeps a first
 # run's onboarding non-interactive. mise's absolute path: neither gets shell activation.
-# Rewritten + (re)loaded only when the unit's content changes; loading also starts it now.
+# Rewritten + (re)loaded only when the unit's content changes; loading also starts it now. A failed
+# call removes the file, so the re-run (the script exits 1) finds it missing and redoes every step.
 # --port: this account's own port (.chezmoitemplates/agentmemory-port), so users don't collide.
 # The unit STOPS the server before it starts it (the stop's result is ignored): after a mise upgrade a
 # bare start only attaches to the old daemon, which runs from the old version folder mise prunes a day
@@ -120,7 +121,7 @@ elif [ "$(cat "$_unit" 2>/dev/null)" != "$_want" ]; then
   { mkdir -p "${_unit%/*}" && printf '%s\n' "$_want" > "$_unit" && \
     { launchctl bootout "gui/$(id -u)/local.agentmemory" 2>/dev/null || true; } && \
     { "$_mise" --cd "$HOME" exec -- agentmemory stop --port {{ includeTemplate "agentmemory-port" . }} >/dev/null 2>&1 || true; } && \
-    launchctl bootstrap "gui/$(id -u)" "$_unit"; } || fail "[agentmemory] LaunchAgent failed"
+    launchctl bootstrap "gui/$(id -u)" "$_unit"; } || { rm -f "$_unit" || true; fail "[agentmemory] LaunchAgent failed"; }
 fi
 {{- else }}
 _unit="$HOME/.config/systemd/user/agentmemory.service"
@@ -149,7 +150,7 @@ elif ! systemctl --user show-environment >/dev/null 2>&1; then
 elif [ "$(cat "$_unit" 2>/dev/null)" != "$_want" ]; then
   { mkdir -p "${_unit%/*}" && printf '%s\n' "$_want" > "$_unit" && \
     systemctl --user daemon-reload && systemctl --user enable agentmemory.service && \
-    systemctl --user restart agentmemory.service; } || fail "[agentmemory] systemd unit failed"
+    systemctl --user restart agentmemory.service; } || { rm -f "$_unit" || true; fail "[agentmemory] systemd unit failed"; }
 fi
 {{- end }}
 unset _mise _unit _want
@@ -260,7 +261,7 @@ if ! systemctl --user show-environment >/dev/null 2>&1; then
   echo "[sshd] no systemd user session; run \`herdr-core server start\` by hand{{ if not .gui_apps }} (the Ovis server is not installed: it runs as a user service){{ end }}" >&2
 else
   # hc.service: herdr-core, what `hc` clients and the Ovis server attach to (part 1's official install).
-  # `server start` detaches, hence oneshot.
+  # `server start` detaches, hence oneshot. A failed call removes the file, so the re-run redoes every step.
   _hc=$(cat <<UNIT
 [Unit]
 Description=herdr-core (hc) server
@@ -278,7 +279,7 @@ UNIT
   if [ "$(cat "$_dir/hc.service" 2>/dev/null)" != "$_hc" ]; then
     { mkdir -p "$_dir" && printf '%s\n' "$_hc" > "$_dir/hc.service" && \
       systemctl --user daemon-reload && systemctl --user enable --now hc.service; } || \
-      fail "[sshd] enabling hc.service failed"
+      { rm -f "$_dir/hc.service" || true; fail "[sshd] enabling hc.service failed"; }
   fi
   [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ] || \
     loginctl enable-linger "$USER" 2>/dev/null || sudo loginctl enable-linger "$USER" || \

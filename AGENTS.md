@@ -54,7 +54,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
 | `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), `themes/` (`/theme`), statuslines, usage-guard hook (`dot_claude/AGENTS.md`) |
 | `dot_local/bin/` | helper scripts (Unix) |
-| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard) and `test_clauth_daemon.py` (clauth's daemon set-up); the last two run in CI `lint`; repo-only, chezmoi-ignored |
+| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard) and `test_clauth_daemon.py` (clauth's daemon set-up, and the retry of part 2's other service units); the last two run in CI `lint`; repo-only, chezmoi-ignored |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
 
 ## Profiles & OS
@@ -153,7 +153,9 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - **A failed step must fail the script** (both OSes): chezmoi never re-runs a `run_onchange` script
   that exited 0, so a swallowed failure leaves that tool missing for good. Windows: every install/
   network step goes through `Invoke-Step` + `Complete-Bootstrap`; Unix: part 1 `set -e`, part 2
-  `fail()` + `exit 1`. Steps stay idempotent so the retry only redoes what's missing.
+  `fail()` + `exit 1`. Steps stay idempotent so the retry only redoes what's missing. A step that
+  writes a unit/plist and then calls the service manager removes the file when the call fails: the
+  retry skips a file whose content is current, so it would never redo the call.
 - **Before editing a `.ps1` bootstrap or any Windows setup step, read `.chezmoitemplates/AGENTS.md`**
   (preflight, `SCOOP`/`MISE_DATA_DIR`, `no_junction`, pwsh MSI, fonts, WinPS 5.1 quirks).
 - **The herdr TUI is retired** (not in mise; a box that wants it runs `mise use -g herdr` and `herdr integration install claude` itself, machine-local), and
