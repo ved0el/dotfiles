@@ -172,7 +172,7 @@ if (-not $cgHave) {
 # Re-registered only when missing or its action differs; a running old loop is stopped first.
 $cdArgs = '-NoLogo -NoProfile -WindowStyle Hidden -Command while ($true) { mise --cd $HOME exec -- clauth daemon; Start-Sleep -Seconds 60 }'
 $cdTask = Get-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction SilentlyContinue
-if (-not $cdTask -or $cdTask.Actions[0].Arguments -ne $cdArgs) {
+if (-not $cdTask -or $cdTask.Actions[0].Execute -ne 'pwsh.exe' -or $cdTask.Actions[0].Arguments -ne $cdArgs) {
   Invoke-Step 'clauth-daemon task' {
     if ($cdTask) { Stop-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction Stop }
     Register-ScheduledTask -TaskName 'clauth-daemon' -Force -ErrorAction Stop `

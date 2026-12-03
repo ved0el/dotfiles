@@ -192,6 +192,7 @@ fi
 # exits at once, 0) and the service takes over once it ends; never --replace. Same gate as clauth in
 # tools.toml.tmpl. mise's absolute path: launchd/systemd get no shell activation. Rewritten and
 # (re)loaded only when the content changes: a reload on an unchanged file would kill a running daemon.
+# A failed call removes the file, so the re-run (the script exits 1) finds it missing and redoes every step.
 _mise=$(command -v mise || true)
 {{- if eq .chezmoi.os "darwin" }}
 _unit="$HOME/Library/LaunchAgents/local.clauth-daemon.plist"
@@ -215,7 +216,7 @@ if [ -z "$_mise" ]; then
 elif [ "$(cat "$_unit" 2>/dev/null)" != "$_want" ]; then
   { mkdir -p "${_unit%/*}" && printf '%s\n' "$_want" > "$_unit" && \
     { launchctl bootout "gui/$(id -u)/local.clauth-daemon" 2>/dev/null || true; } && \
-    launchctl bootstrap "gui/$(id -u)" "$_unit"; } || fail "[clauth] LaunchAgent failed"
+    launchctl bootstrap "gui/$(id -u)" "$_unit"; } || { rm -f "$_unit" || true; fail "[clauth] LaunchAgent failed"; }
 fi
 {{- else }}
 _unit="$HOME/.config/systemd/user/clauth-daemon.service"
@@ -243,7 +244,7 @@ elif ! systemctl --user show-environment >/dev/null 2>&1; then
 elif [ "$(cat "$_unit" 2>/dev/null)" != "$_want" ]; then
   { mkdir -p "${_unit%/*}" && printf '%s\n' "$_want" > "$_unit" && \
     systemctl --user daemon-reload && systemctl --user enable clauth-daemon.service && \
-    systemctl --user restart clauth-daemon.service; } || fail "[clauth] systemd unit failed"
+    systemctl --user restart clauth-daemon.service; } || { rm -f "$_unit" || true; fail "[clauth] systemd unit failed"; }
 fi
 {{- end }}
 unset _mise _unit _want
