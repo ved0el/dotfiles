@@ -222,10 +222,9 @@ Protect-Root $MiseDir
 # Windows-only scoop extras, guarded on the command. gsudo (also ships a `sudo` shim; where
 # Windows' own sudo is enabled, System32\sudo.exe wins — `gsudo` always works). A font ships NO
 # command, so that one is guarded on `scoop list` (through Out-String: Select-String on its
-# objects never matches). The font is JetBrainsMono-NF (nerd-fonts bucket), NOT -NF-Mono: every
-# consumer names the family `JetBrainsMonoNL Nerd Font` (yasb's Qt CSS, the
-# komorebi bar as `JetBrainsMonoNL NF`), and -NF-Mono only registers `… Nerd Font Mono` — Qt
-# then falls back to Tahoma.
+# objects never matches). The font is JetBrainsMono-NF-Mono (nerd-fonts bucket), the one set for
+# the terminal, yasb's icons and the komorebi bar: every glyph fits one cell. It registers only
+# `… Nerd Font Mono` (short `… NFM`); Qt (yasb) matches the full name only, the short one becomes Tahoma.
 # Fonts install per-user (HKCU) — no elevation.
 if (-not (Get-Command openssl -ErrorAction SilentlyContinue)) { Invoke-Step 'openssl' { scoop install openssl } }
 # starship: the pwsh prompt — only Windows uses it (Unix: powerlevel10k), so scoop, not mise.
@@ -241,25 +240,13 @@ if (-not (Test-Path "$env:SystemRoot\System32\OpenSSH\ssh.exe")) {
 # record: once a font file there is registered, Windows' font service holds it open, so a retry
 # after a partial install (or over a hand-installed copy) dies with "The process cannot access
 # the file ... because it is being used by another process" — every time.
-$fontFile = 'JetBrainsMonoNLNerdFont-Regular.ttf'
+$fontFile = 'JetBrainsMonoNerdFontMono-Regular.ttf'
 $fontHave = (Test-Path (Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Fonts\$fontFile")) -or
             (Test-Path (Join-Path $env:SystemRoot "Fonts\$fontFile"))
 if (-not $fontHave) {
   Invoke-Step 'font' {
     if ((scoop bucket list 2>$null | Out-String) -notmatch 'nerd-fonts') { scoop bucket add nerd-fonts }
-    scoop install JetBrainsMono-NF
-  }
-}
-# Propo cut too: yasb draws its Nerd Font glyphs (komorebi layouts, notification menu, whkd keys)
-# with `JetBrainsMono Nerd Font Propo` - each glyph advances by its own width, so nothing clips.
-# Qt matches only that full family name; the short `JetBrainsMono NFP` resolves to Tahoma.
-$propoFile = 'JetBrainsMonoNerdFontPropo-Regular.ttf'
-$propoHave = (Test-Path (Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Fonts\$propoFile")) -or
-             (Test-Path (Join-Path $env:SystemRoot "Fonts\$propoFile"))
-if (-not $propoHave) {
-  Invoke-Step 'font-propo' {
-    if ((scoop bucket list 2>$null | Out-String) -notmatch 'nerd-fonts') { scoop bucket add nerd-fonts }
-    scoop install JetBrainsMono-NF-Propo
+    scoop install JetBrainsMono-NF-Mono
   }
 }
 

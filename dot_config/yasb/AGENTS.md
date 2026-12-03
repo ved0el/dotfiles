@@ -28,12 +28,12 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
 - Text: `Segoe UI Variable`, then `Noto Sans JP` (Japanese), then `Segoe UI`.
 - Icons: **Segoe Fluent Icons** (native set). Nerd Font only where Segoe has no glyph: komorebi
   layouts, notification-menu buttons, whkd special keys, Claude's asterisk (`U+F06C4`) — via
-  `--icons-font-fallback: "JetBrainsMono Nerd Font Propo"` (scoop `JetBrainsMono-NF-Propo`, in the
-  bootstrap). Propo = each glyph advances by its ink, so no clipping and no min-width hacks.
-- Qt matches the FULL family name only: `JetBrainsMono NFP` / `NF` / `Nerd Font Mono` silently
+  `--icons-font-fallback: "JetBrainsMono Nerd Font Mono"` (scoop `JetBrainsMono-NF-Mono`, the
+  bootstrap's one font set, shared with the terminal). Mono = each glyph fits one cell, so nothing clips.
+- Qt matches the FULL family name only: the short `JetBrainsMono NFM` / `NFP` / `NF` silently
   become Tahoma. The wiki CSS says `"JetBrainsMono NFP"` — always map it to the variable. Check
-  with yasb's bundled PyQt6 (`QFontInfo(QFont(name)).family()`); a font installed after logon is
-  invisible to Qt until the next logon.
+  with yasb's bundled PyQt6 (`QFontInfo(QFont(name)).family()`, from a Python of the same minor
+  version); a new Qt process sees a font scoop just installed, a running yasb only after `yasbc reload`.
 - Segoe has no weather set: open_meteo uses sun `E706` / moon `E708` / cloud `E753` / bolt `E945`.
   Its icon keys are `sunnyDay clearNight cloudyDay/Night rainyDay/Night drizzleDay/Night
   snowyDay/Night foggyDay/Night thunderstormDay/Night default` (extra keys fail validation).

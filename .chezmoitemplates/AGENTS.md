@@ -38,8 +38,9 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   `apps\<app>\current` (use `scoop prefix <app>`). An app's `persist` junctions aren't covered.
 - **Windows Terminal is not managed.** A font a config names must be one
   the bootstrap installs — check the FAMILY NAME the package registers (its manifest's `-Filter`,
-  then the .ttf's name table), not just the files it ships: `JetBrainsMono-NF` →
-  `JetBrainsMonoNL Nerd Font`, `-NF-Mono` → only `… Nerd Font Mono`.
+  then the .ttf's name table), not just the files it ships: the bootstrap's `JetBrainsMono-NF-Mono`
+  registers only `JetBrainsMono[NL] Nerd Font Mono` (short `… NFM`), so the terminal's face is
+  `JetBrainsMono Nerd Font Mono`; `-NF` would register `… Nerd Font`.
 - WinPS 5.1 is an OS component — never "remove" it; pwsh's profile only aliases `powershell` → `pwsh`.
 - scoop is per-user and never elevated. **pwsh 7 comes from winget's MSI** (`--installer-type wix
   --scope machine`, one UAC prompt) at the FIXED `$env:ProgramFiles\PowerShell\7` — NOT winget's

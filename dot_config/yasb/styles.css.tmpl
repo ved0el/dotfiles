@@ -67,9 +67,9 @@
     --yasb-accent-fg: #11111b;
     /* Fonts */
     --icons-font: "Segoe Fluent Icons";
-    /* Propo: each glyph advances by its own ink width, so nothing clips or needs min-width.
-       Qt matches the full name only — the short "JetBrainsMono NFP" resolves to Tahoma. */
-    --icons-font-fallback: "JetBrainsMono Nerd Font Propo";
+    /* Mono: the terminal's set; each glyph fits one cell, so nothing clips.
+       Qt matches the full name only — the short "JetBrainsMono NFM" resolves to Tahoma. */
+    --icons-font-fallback: "JetBrainsMono Nerd Font Mono";
     --system-font: "Segoe UI Variable", "Noto Sans JP", "Segoe UI";
 }
 /* Global Defaults */
@@ -2604,7 +2604,7 @@
 
 /* --- Customisations on top of the wiki popups --- */
 /* Wiki names "JetBrainsMono NFP"; Qt only matches the full family name, so those rules use
-   var(--icons-font-fallback) ("JetBrainsMono Nerd Font Propo") instead. Media Lite play: a dark glyph on a solid white disc picks up ClearType colour
+   var(--icons-font-fallback) ("JetBrainsMono Nerd Font Mono") instead. Media Lite play: a dark glyph on a solid white disc picks up ClearType colour
    fringes, so use a light glyph on a translucent disc instead. */
 .media-lite-menu .btn.play {
     color: #ffffff;
@@ -2620,8 +2620,8 @@
 .notification-menu .contents .empty .icon {
     font-family: "Segoe Fluent Icons";
 }
-/* Material layout glyphs in the komorebi layout menu. Propo glyphs differ in width, so a fixed
-   icon column keeps every label starting at the same x. */
+/* Material layout glyphs in the komorebi layout menu. A fixed icon column keeps every label
+   starting at the same x. */
 .komorebi-layout-menu .menu-item-icon {
     font-family: var(--icons-font-fallback);
     min-width: 22px;
