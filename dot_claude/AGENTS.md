@@ -239,9 +239,11 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   command line: that shell expands the `$` before an inner `sh -c` sees it, and the script runs on
   empty values without an error. The reason names the fix (`--exec sh -c '...'`, or a script file).
 - Each hook has an `if` (`Bash(wsl*)`, `PowerShell(wsl*)`), so pwsh starts only when a command
-  begins with wsl. Claude Code matches the `if` against each command of a compound one (`cd x && wsl
-  ...`) and starts the hook when it cannot parse it; the script finds the wsl call the same way.
-  Silent otherwise; any failure of its own = exit 0. `tests/test_wsl_guard.py` runs it on sample commands and checks the
+  begins with wsl. Claude Code matches the `if` against each command of a compound one, so `cd x &&
+  wsl ...` and `VAR=1 wsl ...` start the hook (seen in a headless session); a wsl.exe called by its
+  full path does not pass the `if` (shortcut: add an `if` for it if agents start doing that). A
+  management call (`--list`, `--terminate`, ...) runs no shell and passes. Silent otherwise; any
+  failure of its own = exit 0. `tests/test_wsl_guard.py` runs it on sample commands and checks the
   wiring (Windows only, for both tools).
 
 ## Operating model

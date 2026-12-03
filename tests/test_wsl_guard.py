@@ -32,14 +32,16 @@ DENY = [
     ("Bash", '"C:/Windows/System32/wsl.exe" -d box -- echo $SHELL'),
     ("PowerShell", "wsl -d box --cd ~ -- sh -c 'echo $x'"),
     ("PowerShell", "& wsl.exe --distribution box bash -lc 'ls $dir'"),
+    ("Bash", "MSYS_NO_PATHCONV=1 wsl.exe -d box -- sh -c 'echo $x'"),
 ]
-# --exec, no `$` in the command, a `$` only in an option value, or no wsl call at all.
+# --exec, no `$` in the command, a `$` only in an option value, a management call (no shell), or no wsl call.
 ALLOW = [
     ("Bash", "wsl.exe -d box --exec sh -c 'for f in ~/in/*; do wc -l \"$f\"; done'"),
     ("Bash", "wsl -d box -e sh -c 'echo $HOME'"),
     ("Bash", "wsl.exe -d box --exec sh /mnt/c/tmp/check.sh"),
     ("Bash", "wsl -d box -- sh /mnt/c/tmp/check.sh"),
     ("Bash", "wsl -l -q"),
+    ("Bash", 'wsl.exe --terminate "$d"'),
     ("PowerShell", "wsl -d $distro -- ls /tmp"),
     ("Bash", "wslpath -w /tmp; echo $HOME"),
     ("Bash", "echo wsl $HOME"),
