@@ -1,0 +1,912 @@
+#!/usr/bin/env python3
+"""Behaviour tests for the clauth daemon's set-up in bootstrap part 2 (run_onchange_after_20-install-claude).
+
+Renders both part-2 templates of THIS checkout per os x arch x cli_tools in a chezmoi sandbox (empty
+config; state, cache and destination in temp folders), then:
+  - Unix (.sh): runs the whole rendered script with sh, a temp folder as home and a PATH of fakes
+    (systemctl, launchctl, mise, clauth, claude, curl, ... log their argv and touch nothing), and
+    checks the unit / LaunchAgent it wrote and the calls it made: first run, unchanged re-run,
+    changed file, no systemd user session.
+  - Windows (.ps1): parses the render with Windows PowerShell 5.1's parser (else pwsh's), runs the
+    top-level statements that set up `clauth daemon` / `clauth-daemon` against fake ScheduledTasks
+    cmdlets, then runs the registered action's command against a fake daemon and a fake Start-Sleep.
+  - every rendered .sh passes `sh -n`, every rendered .ps1 parses without errors.
+
+    python -I tests/test_clauth_daemon.py
+
+Exit 0 = every check passed, 1 = a check failed, 2 = it cannot run (chezmoi or sh missing).
+Checks that need PowerShell are skipped, with a note, when neither powershell.exe nor pwsh exists.
+Standard library only.
+"""
+
+import json
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+TEMPLATES = {"sh": REPO / "run_onchange_after_20-install-claude.sh.tmpl",
+             "ps1": REPO / "run_onchange_after_20-install-claude.ps1.tmpl"}
+REAL_HOME = Path.home()
+TOKEN = uuid.uuid4().hex[:8]
+TIMEOUT = 120
+UNIT_REL = ".config/systemd/user/clauth-daemon.service"
+PLIST_REL = "Library/LaunchAgents/local.clauth-daemon.plist"
+LABEL = "local.clauth-daemon"
+FAKE_UID = "4242"
+FAKE_USER = "fakeuser"
+FAKE_DOMAIN = "FAKEDOM"
+MIN_RESTART_S = 30   # requirement: RestartSec / ThrottleInterval of at least 30 seconds
+MAX_LOOP_GAP_S = 90  # requirement: "within about a minute" (Windows); the tolerance this test allows
+# `clauth daemon` as a command: bare, by absolute path, quoted, or behind `mise ... exec --`.
+DAEMON_RE = re.compile(r"""(?:^|[\s/\\"'])clauth(?:\.exe)?["']?\s+daemon(?=$|[\s"';)}])""", re.I)
+COMBOS = {  # name -> (os, arch, cli_tools)
+    "windows.on": ("windows", "amd64", True),
+    "windows.off": ("windows", "amd64", False),
+    "linux-amd64.on": ("linux", "amd64", True),
+    "linux-amd64.off": ("linux", "amd64", False),
+    "linux-arm64.on": ("linux", "arm64", True),
+    "darwin.on": ("darwin", "arm64", True),
+    "darwin.off": ("darwin", "arm64", False),
+}
+FAKES = ("systemctl", "launchctl", "loginctl", "sudo", "mise", "clauth", "claude", "rtk", "npx", "curl", "wget",
+         "bash", "codegraph", "agentmemory", "herdr-core", "tailscale", "ovis", "plutil", "id")
+# systemctl verbs that only read; any other call naming the unit changes something.
+SYSTEMCTL_READ = {"is-active", "is-enabled", "is-failed", "status", "show", "cat", "list-units", "list-unit-files"}
+
+
+class Missing(Exception):
+    pass
+
+
+class Fail(Exception):
+    pass
+
+
+# --- environment ------------------------------------------------------------------------
+
+def find_sh():
+    """Return (sh, [system dirs for a fake PATH]) or (None, []). On Windows: Git for Windows' sh,
+    never anything under System32 (WSL's bash/sh starts a distro)."""
+    if os.name != "nt":
+        sh = shutil.which("sh")
+        return (sh, ["/usr/bin", "/bin"]) if sh else (None, [])
+    cands = []
+    w = shutil.which("sh")
+    if w and "system32" not in w.lower():
+        cands.append(w)
+    try:
+        ep = subprocess.run(["git", "--exec-path"], capture_output=True, text=True, timeout=30).stdout.strip()
+        if ep:
+            cands.append(str(Path(ep).parents[2] / "usr" / "bin" / "sh.exe"))
+    except (OSError, subprocess.TimeoutExpired, IndexError):
+        pass
+    for c in cands:
+        if not Path(c).is_file():
+            continue
+        # /usr/bin/cygpath runs by its absolute path; sh itself may be a shim.
+        r = subprocess.run([c, "-c", "/usr/bin/cygpath -w /usr/bin"], capture_output=True, timeout=30)
+        d = r.stdout.decode(errors="replace").strip() if r.returncode == 0 else ""
+        if d and Path(d).is_dir() and "system32" not in d.lower():
+            exe = Path(d, "sh.exe")
+            return (str(exe) if exe.is_file() else c), [d]
+    return None, []
+
+
+def find_powershell():
+    """(parser PowerShell, action PowerShell): WinPS 5.1 parses where it exists (it runs the bootstrap),
+    else pwsh; the task's action runs pwsh, else WinPS. None where neither exists."""
+    winps = Path(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    winps = str(winps) if os.name == "nt" and winps.is_file() else None
+    pwsh = shutil.which("pwsh")
+    return winps or pwsh, pwsh or winps
+
+
+class Ctx:
+    def __init__(self, chez, sh, sysdirs, ps_parse, ps_run, tmp):
+        self.chez, self.sh, self.sysdirs = chez, sh, sysdirs
+        self.ps_parse, self.ps_run, self.tmp = ps_parse, ps_run, Path(tmp)
+        self.renders = {}
+        self._cache, self._lock = {}, threading.Lock()
+
+    def dir(self, prefix):
+        return Path(tempfile.mkdtemp(prefix=prefix, dir=self.tmp))
+
+    def once(self, key, fn):
+        """fn() once per key (checks run in parallel; a duplicate run is harmless, only slower)."""
+        with self._lock:
+            if key in self._cache:
+                return self._cache[key]
+        v = fn()
+        with self._lock:
+            self._cache.setdefault(key, v)
+            return self._cache[key]
+
+
+def fwd(p):
+    return str(p).replace("\\", "/")
+
+
+# --- rendering ----------------------------------------------------------------------------
+
+def render(ctx, name):
+    """Render the part-2 template for COMBOS[name] from THIS checkout; return (kind, path of the render)."""
+    o, arch, cli = COMBOS[name]
+    kind = "ps1" if o == "windows" else "sh"
+    d = ctx.dir(f"render-{name}-")
+    (d / "chezmoi.toml").write_text("", encoding="utf-8")
+    t = fwd(d)
+    cmd = [ctx.chez, "--config", f"{t}/chezmoi.toml", "--persistent-state", f"{t}/state.boltdb",
+           "--cache", f"{t}/cache", "--source", fwd(REPO), "--destination", f"{t}/dest",
+           "--override-data", json.dumps({"chezmoi": {"os": o, "arch": arch}, "cli_tools": cli}),
+           "execute-template"]
+    try:
+        r = subprocess.run(cmd, input=TEMPLATES[kind].read_bytes(), capture_output=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise Fail(f"render ({name}) timed out")
+    if r.returncode:
+        raise Fail(f"render ({name}) failed: {r.stderr.decode('utf-8', 'replace').strip()[:300]}")
+    if not r.stdout.strip():
+        raise Fail(f"render ({name}) is empty")
+    out = d / f"part2.{kind}"
+    out.write_bytes(r.stdout)  # as rendered: no newline translation
+    return kind, out
+
+
+def rendered(ctx, name):
+    v = ctx.renders[name]
+    if isinstance(v, str):
+        raise Fail(v)
+    return v
+
+
+def code_lines(path):
+    """The render's lines that are not whole-line comments."""
+    text = path.read_bytes().decode("utf-8", "replace")
+    return [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+
+
+# --- Unix: the rendered script against fakes -----------------------------------------------
+
+FAKE_SH = r"""#!/bin/sh
+# Test fake: logs its argv (unit-file and plist presence first) and touches nothing.
+u=0; [ -e "$HOME/%(unit)s" ] && u=1
+p=0; [ -e "$HOME/%(plist)s" ] && p=1
+{ printf '%%s\037%%s%%s' "%(name)s" "$u" "$p"; for a in "$@"; do printf '\037%%s' "$a"; done; printf '\n'; } >> "$FAKE_LOG"
+case "%(name)s" in
+  systemctl) [ "$FAKE_SYSTEMD" = 0 ] && exit 0; exit 1 ;;
+  curl|wget) exit 1 ;;
+  id) if [ "$1" = "-u" ]; then echo %(uid)s; else echo %(user)s; fi ;;
+  claude) case "$*" in *--json*) echo '[]' ;; esac ;;
+esac
+exit 0
+"""
+
+
+def make_fakes(ctx):
+    d = ctx.tmp / f"fakes-{TOKEN}"
+    d.mkdir(exist_ok=True)
+    for n in FAKES:
+        f = d / n
+        with open(f, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(FAKE_SH % {"name": n, "unit": UNIT_REL, "plist": PLIST_REL, "uid": FAKE_UID, "user": FAKE_USER})
+        f.chmod(0o755)
+    return d
+
+
+def sh_env(ctx, home, log, systemd):
+    env = {"PATH": os.pathsep.join([str(ctx.fakes)] + ctx.sysdirs), "HOME": fwd(home), "USER": FAKE_USER,
+           "LOGNAME": FAKE_USER, "SHELL": "/bin/sh", "LANG": "C", "LC_ALL": "C", "FAKE_LOG": fwd(log),
+           "FAKE_SYSTEMD": "0" if systemd else "1", "TMPDIR": fwd(ctx.tmp), "TMP": str(ctx.tmp), "TEMP": str(ctx.tmp)}
+    for k in ("SYSTEMROOT", "SystemRoot", "WINDIR"):
+        if k in os.environ:
+            env[k] = os.environ[k]
+    return env
+
+
+def assert_fakes(ctx):
+    """Every faked command must resolve to its fake under the PATH the script gets."""
+    def check():
+        home = ctx.dir("resolve-")
+        env = sh_env(ctx, home, home / "log", True)
+        r = subprocess.run([ctx.sh, "-c", 'for n in "$@"; do command -v "$n" || echo "MISSING $n"; done', "sh", *FAKES],
+                           capture_output=True, env=env, timeout=60)
+        lines = r.stdout.decode(errors="replace").splitlines()
+        bad = [f"{n} -> {ln}" for n, ln in zip(FAKES, lines + [""] * len(FAKES))
+               if not re.search(rf"fakes-{TOKEN}[/\\]{re.escape(n)}$", ln.strip())]
+        return "; ".join(bad) or None
+    err = ctx.once("fakes-resolve", check)
+    if err:
+        raise Fail(f"a fake does not shadow the real command, nothing was run: {err}")
+
+
+class Run:
+    def __init__(self, rc, out, err, calls):
+        self.rc, self.out, self.err, self.calls = rc, out, err, calls
+
+    def of(self, name):
+        return [c for c in self.calls if c["name"] == name]
+
+    def brief(self, name):
+        return [" ".join(c["args"]) for c in self.of(name)] or "none"
+
+
+def run_sh(ctx, script, home, systemd=True):
+    assert_fakes(ctx)
+    log = home.parent / f"{home.name}.log"
+    log.write_bytes(b"")
+    try:
+        r = subprocess.run([ctx.sh, str(script)], env=sh_env(ctx, home, log, systemd), cwd=str(home),
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise Fail("the rendered script timed out")
+    calls = []
+    for ln in log.read_bytes().decode("utf-8", "replace").splitlines():
+        parts = ln.split("\x1f")
+        if len(parts) >= 2:
+            calls.append({"name": parts[0], "unit": parts[1][:1] == "1", "plist": parts[1][1:2] == "1",
+                          "args": parts[2:]})
+    return Run(r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace"), calls)
+
+
+def need_ok(run, what):
+    if run.rc != 0:
+        raise Fail(f"{what}: the script exited {run.rc}: {run.err.strip()[-400:]}")
+
+
+def verb(args):
+    return next((a for a in args if not a.startswith("-")), "")
+
+
+def names(args, s):
+    return any(s in a for a in args)
+
+
+# systemd
+
+def parse_unit(text):
+    """{section: {key: [values]}}; systemd allows a key more than once."""
+    out, sec = {}, None
+    for raw in text.splitlines():
+        ln = raw.strip()
+        if not ln or ln[0] in "#;":
+            continue
+        m = re.fullmatch(r"\[(.+)\]", ln)
+        if m:
+            sec = out.setdefault(m.group(1), {})
+        elif "=" in ln and sec is not None:
+            k, v = ln.split("=", 1)
+            sec.setdefault(k.strip(), []).append(v.strip())
+    return out
+
+
+def timespan_s(v):
+    """A systemd time span in seconds (a bare number is seconds), or None."""
+    units = {"us": 1e-6, "usec": 1e-6, "ms": 1e-3, "msec": 1e-3, "": 1, "s": 1, "sec": 1, "second": 1, "seconds": 1,
+             "m": 60, "min": 60, "minute": 60, "minutes": 60, "h": 3600, "hr": 3600, "hour": 3600, "hours": 3600}
+    parts = re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]*)", v.strip().lower())
+    if not parts or re.sub(r"[\d.\sa-z]", "", v.lower()):
+        return None
+    try:
+        return sum(float(n) * units[u] for n, u in parts)
+    except KeyError:
+        return None
+
+
+def unit_errors(text):
+    u = parse_unit(text)
+    svc, inst = u.get("Service", {}), u.get("Install", {})
+    errs = []
+    starts = svc.get("ExecStart", [])
+    if len(starts) != 1 or not DAEMON_RE.search(starts[0]):
+        errs.append(f"ExecStart {starts} does not run `clauth daemon`")
+    if any("--replace" in s for s in starts):
+        errs.append("ExecStart passes --replace")
+    if svc.get("Restart") != ["always"]:
+        errs.append(f"Restart={svc.get('Restart')} (want always)")
+    rs = svc.get("RestartSec", [])
+    secs = timespan_s(rs[-1]) if rs else None
+    if secs is None or secs < MIN_RESTART_S:
+        errs.append(f"RestartSec={rs} (want at least {MIN_RESTART_S} seconds)")
+    if svc.get("KillMode") != ["process"]:
+        errs.append(f"KillMode={svc.get('KillMode')} (want process)")
+    if "default.target" not in " ".join(inst.get("WantedBy", [])).split():
+        errs.append(f"WantedBy={inst.get('WantedBy')} (want default.target)")
+    return errs
+
+
+def systemctl_applied(run):
+    """None when the unit was loaded after its write: daemon-reload (file present), enable, (re)start."""
+    calls = [c for c in run.of("systemctl") if "show-environment" not in c["args"]]
+    reload_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "daemon-reload" and c["unit"]]
+    enable_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "enable" and names(c["args"], "clauth-daemon")]
+    start_i = [i for i, c in enumerate(calls) if names(c["args"], "clauth-daemon") and (
+        verb(c["args"]) in ("start", "restart", "reload-or-restart")
+        or (verb(c["args"]) == "enable" and "--now" in c["args"]))]
+    if not reload_i or not enable_i or not start_i:
+        return ("want daemon-reload (after the write), enable and (re)start of clauth-daemon; systemctl calls: "
+                f"{run.brief('systemctl')}")
+    if not reload_i[0] < enable_i[-1] <= start_i[-1]:
+        return f"wrong order (want daemon-reload, enable, (re)start): {run.brief('systemctl')}"
+    if not all(c["args"][0] == "--user" or "--user" in c["args"] for c in calls):
+        return f"a systemctl call without --user: {run.brief('systemctl')}"
+    return None
+
+
+def changing_systemctl(run):
+    return [" ".join(c["args"]) for c in run.of("systemctl")
+            if names(c["args"], "clauth-daemon") and verb(c["args"]) not in SYSTEMCTL_READ]
+
+
+def fresh_unit(ctx, script, home, systemd=True):
+    run = run_sh(ctx, script, home, systemd)
+    need_ok(run, "first run")
+    f = home / UNIT_REL
+    if not f.is_file():
+        raise Fail(f"no {UNIT_REL} written (systemctl calls: {run.brief('systemctl')})")
+    return run, f
+
+
+def linux_on_checks(ctx, name):
+    def script():
+        return rendered(ctx, name)[1]
+
+    def unit():
+        _, f = fresh_unit(ctx, script(), ctx.dir("home-"))
+        return "; ".join(unit_errors(f.read_text(encoding="utf-8", errors="replace"))) or None
+
+    def apply():
+        run, _ = fresh_unit(ctx, script(), ctx.dir("home-"))
+        return systemctl_applied(run)
+
+    def unchanged():
+        home = ctx.dir("home-")
+        _, f = fresh_unit(ctx, script(), home)
+        before = f.read_bytes()
+        os.utime(f, (1_000_000_000, 1_000_000_000))
+        run = run_sh(ctx, script(), home)
+        need_ok(run, "second run")
+        errs = []
+        if f.read_bytes() != before or int(f.stat().st_mtime) != 1_000_000_000:
+            errs.append("the unchanged unit file was written again")
+        if changing_systemctl(run):
+            errs.append(f"systemctl changed clauth-daemon anyway: {changing_systemctl(run)}")
+        return "; ".join(errs) or None
+
+    def changed():
+        home = ctx.dir("home-")
+        _, f = fresh_unit(ctx, script(), home)
+        want = f.read_bytes()
+        f.write_bytes(want.replace(b"[Service]", b"[Service]\nEnvironment=STALE=1", 1) + b"\n# stale\n")
+        run = run_sh(ctx, script(), home)
+        need_ok(run, "run over a changed unit")
+        if f.read_bytes() != want:
+            return "the changed unit file was not rewritten to the wanted content"
+        return systemctl_applied(run)
+
+    def no_systemd():
+        fresh_unit(ctx, script(), ctx.dir("home-"))  # the set-up exists: this case is not vacuous
+        home = ctx.dir("home-")
+        run = run_sh(ctx, script(), home, systemd=False)
+        errs = []
+        if run.rc != 0:
+            errs.append(f"the script failed (exit {run.rc}): {run.err.strip()[-300:]}")
+        if (home / UNIT_REL).exists():
+            errs.append(f"{UNIT_REL} was written")
+        if changing_systemctl(run):
+            errs.append(f"systemctl was asked to change clauth-daemon: {changing_systemctl(run)}")
+        if not DAEMON_RE.search(run.err):
+            errs.append(f"stderr does not say how to start `clauth daemon` by hand: {run.err.strip()[-300:]!r}")
+        return "; ".join(errs) or None
+
+    p = f"R2.{name}"
+    return [
+        (f"{p}.unit", f"~/{UNIT_REL}: ExecStart `clauth daemon`, Restart=always, RestartSec>={MIN_RESTART_S}s, "
+                      "KillMode=process, WantedBy=default.target", unit),
+        (f"{p}.apply", "first run: unit written, then daemon-reload, enable, (re)start; exit 0", apply),
+        (f"{p}.unchanged", "second run with the same unit: not rewritten, no systemctl change", unchanged),
+        (f"{p}.changed", "a unit with other content: rewritten, daemon-reload, enable, (re)start", changed),
+        (f"{p}.no-systemd", "no systemd user session: nothing written or started, a hint on stderr, exit 0", no_systemd),
+    ]
+
+
+# launchd
+
+def launchctl_applied(run, need_bootout):
+    calls = run.of("launchctl")
+    boot_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "bootstrap" and f"gui/{FAKE_UID}" in c["args"]
+              and any(fwd(a).endswith(PLIST_REL) for a in c["args"]) and c["plist"]]
+    out_i = [i for i, c in enumerate(calls) if verb(c["args"]) == "bootout"
+             and (names(c["args"], LABEL) or any(fwd(a).endswith(PLIST_REL) for a in c["args"]))]
+    if not boot_i:
+        return f"want `launchctl bootstrap gui/<uid> ~/{PLIST_REL}` after the write; launchctl calls: {run.brief('launchctl')}"
+    if need_bootout and not [i for i in out_i if i < boot_i[-1]]:
+        return f"want a bootout of {LABEL} before the bootstrap; launchctl calls: {run.brief('launchctl')}"
+    if [i for i in out_i if i > boot_i[-1]]:
+        return f"a bootout after the bootstrap: {run.brief('launchctl')}"
+    return None
+
+
+def changing_launchctl(run):
+    return [" ".join(c["args"]) for c in run.of("launchctl")
+            if names(c["args"], "clauth-daemon") and verb(c["args"]) not in ("print", "list", "blame")]
+
+
+def plist_errors(data):
+    try:
+        pl = plistlib.loads(data)
+    except Exception as e:  # plistlib raises several types on bad XML
+        return [f"not a valid plist: {e}"]
+    if not isinstance(pl, dict):
+        return ["the plist's root is not a dict"]
+    if not data.lstrip().startswith(b"<?xml"):
+        return ["not an XML plist"]
+    errs = []
+    if pl.get("Label") != LABEL:
+        errs.append(f"Label={pl.get('Label')!r} (want {LABEL!r})")
+    args = pl.get("ProgramArguments")
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args) or not DAEMON_RE.search(" ".join(args)):
+        errs.append(f"ProgramArguments {args!r} do not run `clauth daemon`")
+    elif "--replace" in " ".join(args):
+        errs.append("ProgramArguments pass --replace")
+    for k in ("RunAtLoad", "KeepAlive"):
+        if pl.get(k) is not True:
+            errs.append(f"{k}={pl.get(k)!r} (want true)")
+    ti = pl.get("ThrottleInterval")
+    if not isinstance(ti, int) or isinstance(ti, bool) or ti < MIN_RESTART_S:
+        errs.append(f"ThrottleInterval={ti!r} (want an integer >= {MIN_RESTART_S})")
+    return errs
+
+
+def fresh_plist(ctx, script, home):
+    run = run_sh(ctx, script, home)
+    need_ok(run, "first run")
+    f = home / PLIST_REL
+    if not f.is_file():
+        raise Fail(f"no ~/{PLIST_REL} written (launchctl calls: {run.brief('launchctl')})")
+    return run, f
+
+
+def darwin_on_checks(ctx, name):
+    def script():
+        return rendered(ctx, name)[1]
+
+    def plist():
+        _, f = fresh_plist(ctx, script(), ctx.dir("home-"))
+        return "; ".join(plist_errors(f.read_bytes())) or None
+
+    def apply():
+        run, _ = fresh_plist(ctx, script(), ctx.dir("home-"))
+        return launchctl_applied(run, need_bootout=False)
+
+    def unchanged():
+        home = ctx.dir("home-")
+        _, f = fresh_plist(ctx, script(), home)
+        before = f.read_bytes()
+        os.utime(f, (1_000_000_000, 1_000_000_000))
+        run = run_sh(ctx, script(), home)
+        need_ok(run, "second run")
+        errs = []
+        if f.read_bytes() != before or int(f.stat().st_mtime) != 1_000_000_000:
+            errs.append("the unchanged plist was written again")
+        if changing_launchctl(run):
+            errs.append(f"launchctl changed clauth-daemon anyway: {changing_launchctl(run)}")
+        return "; ".join(errs) or None
+
+    def changed():
+        home = ctx.dir("home-")
+        _, f = fresh_plist(ctx, script(), home)
+        want = f.read_bytes()
+        f.write_bytes(want + b"\n<!-- stale -->\n")
+        run = run_sh(ctx, script(), home)
+        need_ok(run, "run over a changed plist")
+        if f.read_bytes() != want:
+            return "the changed plist was not rewritten to the wanted content"
+        return launchctl_applied(run, need_bootout=True)
+
+    p = f"R4.{name}"
+    return [
+        (f"{p}.plist", f"~/{PLIST_REL}: valid XML plist, Label {LABEL}, runs `clauth daemon`, RunAtLoad, "
+                       f"KeepAlive true, ThrottleInterval>={MIN_RESTART_S}", plist),
+        (f"{p}.apply", f"first run: plist written, then launchctl bootstrap gui/<uid>; exit 0", apply),
+        (f"{p}.unchanged", "second run with the same plist: not rewritten, no launchctl change", unchanged),
+        (f"{p}.changed", "a plist with other content: rewritten, bootout of the old one, bootstrap", changed),
+    ]
+
+
+def unix_absent_check(ctx, name, req):
+    def f():
+        home = ctx.dir("home-")
+        run = run_sh(ctx, rendered(ctx, name)[1], home)
+        need_ok(run, "run")  # the script ran to its end, so "nothing set up" is not vacuous
+        errs = []
+        found = [fwd(p.relative_to(home)) for p in home.rglob("*") if "clauth-daemon" in p.name]
+        if found:
+            errs.append(f"files written: {found}")
+        bad = changing_systemctl(run) + changing_launchctl(run)
+        if bad:
+            errs.append(f"service manager calls for clauth-daemon: {bad}")
+        return "; ".join(errs) or None
+    return (f"{req}.{name}", "runs to the end and sets up no clauth-daemon unit or LaunchAgent", f)
+
+
+# --- Windows: the rendered .ps1 ------------------------------------------------------------
+
+PS_INSPECT = r"""
+param([string]$Path, [string]$Out)
+$tokens = $null; $errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
+$code = @($tokens | Where-Object { $_.Kind -ne 'Comment' })
+$hits = @($code | Where-Object { $_.Text -match 'clauth-daemon' } | ForEach-Object { $_.Text })
+$stmts = @($ast.EndBlock.Statements)
+$idx = @(for ($i = 0; $i -lt $stmts.Count; $i++) { if ($stmts[$i].Extent.Text -match 'clauth(-|\s+)daemon') { $i } })
+$block = ''; $bad = @()
+if ($idx.Count) {
+  $first = $stmts[$idx[0]]; $last = $stmts[$idx[-1]]
+  $block = ($stmts[$idx[0]..$idx[-1]] | ForEach-Object { $_.Extent.Text }) -join "`n"
+  $bad = @($code | Where-Object { $_.Extent.StartOffset -ge $first.Extent.StartOffset -and
+      $_.Extent.EndOffset -le $last.Extent.EndOffset -and $_.Text -match 'conhost|--headless|--replace' } |
+    ForEach-Object { $_.Text })
+}
+$res = @{ errors = @($errors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" });
+          hits = $hits; block = $block; banned = $bad }
+[IO.File]::WriteAllText($Out, (ConvertTo-Json -InputObject $res -Depth 4))
+"""
+
+# Fake ScheduledTasks cmdlets and every command the block could reach; each call is logged as it happens.
+PS_FAKES = r"""
+$ErrorActionPreference = 'Stop'
+function Write-Call([string]$Cmd, $Data) {
+  [IO.File]::AppendAllText($env:FAKE_LOG, (ConvertTo-Json -Compress -Depth 6 -InputObject @{ cmd = $Cmd; data = $Data }) + "`n")
+}
+function Format-Limit($s) {
+  if ($null -eq $s) { return 'default' }
+  $v = $s.ExecutionTimeLimit
+  if ($v -is [TimeSpan]) { return "TS:$($v.TotalSeconds)" }
+  return "$v"
+}
+function Get-ScheduledTask { param($TaskName, $TaskPath)
+  Write-Call 'Get-ScheduledTask' @{ TaskName = "$TaskName" }
+  if ("$TaskName" -eq 'clauth-daemon' -and $env:FAKE_EXISTING) {
+    $e = $env:FAKE_EXISTING | ConvertFrom-Json
+    [pscustomobject]@{ TaskName = 'clauth-daemon'; TaskPath = '\'; State = 'Running'
+      Actions = @([pscustomobject]@{ Execute = $e.Execute; Arguments = $e.Arguments; WorkingDirectory = $e.WorkingDirectory }) }
+  }
+}
+function New-ScheduledTaskAction { param($Execute, $Argument, $WorkingDirectory, $Id)
+  [pscustomobject]@{ Execute = $Execute; Arguments = $Argument; WorkingDirectory = $WorkingDirectory } }
+function New-ScheduledTaskTrigger { param([switch]$AtLogOn, [switch]$AtStartup, [switch]$Once, [switch]$Daily, [switch]$Weekly, $User, $At, $RandomDelay, $RepetitionInterval, $RepetitionDuration)
+  [pscustomobject]@{ AtLogOn = [bool]$AtLogOn; User = $User } }
+function New-ScheduledTaskSettingsSet { param($ExecutionTimeLimit, $RestartCount, $RestartInterval, $MultipleInstances)
+  $o = [pscustomobject]@{ ExecutionTimeLimit = 'PT72H'; RestartCount = $RestartCount; RestartInterval = $RestartInterval; MultipleInstances = $MultipleInstances }
+  if ($PSBoundParameters.ContainsKey('ExecutionTimeLimit')) { $o.ExecutionTimeLimit = $ExecutionTimeLimit }
+  $o }
+function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) [pscustomobject]@{ UserId = $UserId } }
+function New-ScheduledTask { param($Action, $Trigger, $Settings, $Principal, $Description)
+  [pscustomobject]@{ Actions = @($Action); Triggers = @($Trigger); Settings = $Settings; Principal = $Principal } }
+function Register-ScheduledTask { param($TaskName, $Action, $Trigger, $Settings, $InputObject, $Xml, $User, $Principal, $TaskPath, $Description)
+  if ($InputObject) { $Action = $InputObject.Actions; $Trigger = $InputObject.Triggers; $Settings = $InputObject.Settings }
+  Write-Call 'Register-ScheduledTask' @{ TaskName = "$TaskName"; Xml = [bool]$Xml
+    Actions = @(@($Action) | Where-Object { $_ } | ForEach-Object { @{ Execute = "$($_.Execute)"; Arguments = "$($_.Arguments)"; WorkingDirectory = "$($_.WorkingDirectory)" } })
+    Triggers = @(@($Trigger) | Where-Object { $_ } | ForEach-Object { @{ AtLogOn = [bool]$_.AtLogOn; User = "$($_.User)" } })
+    ExecutionTimeLimit = (Format-Limit $Settings) }
+  [pscustomobject]@{ TaskName = $TaskName } }
+foreach ($n in 'Start-ScheduledTask', 'Stop-ScheduledTask', 'Unregister-ScheduledTask', 'Enable-ScheduledTask', 'Disable-ScheduledTask', 'Set-ScheduledTask') {
+  Set-Item "function:global:$n" ([scriptblock]::Create("param(`$TaskName) Write-Call '$n' @{ TaskName = `"`$TaskName`" }"))
+}
+foreach ($n in 'schtasks', 'conhost', 'Start-Process', 'mise', 'clauth', 'pwsh', 'powershell', 'cmd', 'wscript', 'python', 'pythonw') {
+  Set-Item "function:global:$n" ([scriptblock]::Create("Write-Call '$n' @{ args = @(`$args | ForEach-Object { `"`$_`" }) }"))
+}
+function Invoke-Step { param($Name, $Block, $Hint)
+  try { & $Block | Out-Null } catch { Write-Call 'StepFailed' @{ Name = "$Name"; Error = "$($_.Exception.Message)" } } }
+foreach ($n in 'Get-ScheduledTask', 'New-ScheduledTaskAction', 'New-ScheduledTaskTrigger', 'New-ScheduledTaskSettingsSet', 'New-ScheduledTask',
+               'Register-ScheduledTask', 'Start-ScheduledTask', 'Stop-ScheduledTask', 'Unregister-ScheduledTask', 'schtasks', 'conhost',
+               'Start-Process', 'mise', 'clauth', 'Invoke-Step') {
+  if ((Get-Command $n).CommandType -ne 'Function') { throw "NOT FAKED: $n" }
+}
+"""
+
+# The task's action command, run against a fake daemon (exits at once) and a fake Start-Sleep.
+PS_LOOP = r"""
+$ErrorActionPreference = 'Stop'
+$global:Daemons = 0; $global:Sleeps = 0
+function Write-Ev([string]$s) { [IO.File]::AppendAllText($env:FAKE_LOG, $s + "`n") }
+function Invoke-FakeDaemon($a) {
+  Write-Ev ("daemon " + ($a -join ' ')); $global:Daemons++; $global:LASTEXITCODE = 0
+  if ($global:Daemons -ge 3) { exit 0 }
+}
+function mise { $a = @($args | ForEach-Object { "$_" })
+  if (($a -join ' ') -match '(^|\s)clauth(\.exe)?\s+daemon(\s|$)') { Invoke-FakeDaemon $a } else { Write-Ev ("other mise " + ($a -join ' ')) } }
+function clauth { Invoke-FakeDaemon (@('clauth') + @($args | ForEach-Object { "$_" })) }
+function Start-Sleep { param($Seconds, $Milliseconds)
+  Write-Ev ("sleep " + ([double]$Seconds + [double]$Milliseconds / 1000)); $global:Sleeps++
+  if ($global:Sleeps -ge 10) { exit 0 } }
+foreach ($n in 'Start-Process', 'schtasks', 'conhost', 'pwsh', 'powershell', 'cmd') {
+  Set-Item "function:global:$n" ([scriptblock]::Create("Write-Ev ('other $n ' + (`$args -join ' '))"))
+}
+foreach ($n in 'mise', 'clauth', 'Start-Sleep', 'Start-Process') {
+  if ((Get-Command $n).CommandType -ne 'Function') { throw "NOT FAKED: $n" }
+}
+"""
+
+
+def need_ps(ctx):
+    if not ctx.ps_parse:
+        raise Missing("neither Windows PowerShell 5.1 nor pwsh found; the .ps1 is not checked")
+
+
+def ps_env(ctx, log, existing=None):
+    env = dict(os.environ)
+    empty = ctx.tmp / f"ps-path-{TOKEN}"
+    empty.mkdir(exist_ok=True)
+    env.update({"PATH": str(empty), "FAKE_LOG": str(log), "USERNAME": FAKE_USER, "USERDOMAIN": FAKE_DOMAIN,
+                "FAKE_EXISTING": json.dumps(existing) if existing else ""})
+    if not existing:
+        env.pop("FAKE_EXISTING")
+    return env
+
+
+def run_ps(exe, script, args, env, timeout=TIMEOUT):
+    cmd = [exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script), *args]
+    try:
+        return subprocess.run(cmd, env=env, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise Fail(f"PowerShell timed out after {timeout} s")
+
+
+def ps_inspect(ctx, name):
+    def go():
+        need_ps(ctx)
+        path = rendered(ctx, name)[1]
+        d = ctx.dir("inspect-")
+        script, out = d / "inspect.ps1", d / "out.json"
+        script.write_text(PS_INSPECT, encoding="utf-8")
+        r = run_ps(ctx.ps_parse, script, [str(path), str(out)], dict(os.environ))
+        if r.returncode or not out.is_file():
+            raise Fail(f"the parser run failed: {r.stderr.decode('utf-8', 'replace').strip()[:300]}")
+        return json.loads(out.read_text(encoding="utf-8-sig"))
+    return ctx.once(("inspect", name), go)
+
+
+def ps_block_run(ctx, name, existing=None):
+    """Run the rendered clauth-daemon statements against the fakes; return the list of logged calls."""
+    need_ps(ctx)
+    info = ps_inspect(ctx, name)
+    if not info["block"]:
+        raise Fail("the rendered .ps1 has no top-level statement naming `clauth daemon` or `clauth-daemon`")
+    d = ctx.dir("psrun-")
+    script, log = d / "block.ps1", d / "calls.log"
+    # The render keeps the template's CRLF; a `\r` left before a newline breaks a backtick continuation.
+    script.write_text((PS_FAKES + "\n" + info["block"] + "\n").replace("\r\n", "\n"), encoding="utf-8-sig", newline="\n")
+    log.write_text("", encoding="utf-8")
+    r = run_ps(ctx.ps_parse, script, [], ps_env(ctx, log, existing))
+    err = r.stderr.decode("utf-8", "replace").strip()
+    if r.returncode:
+        raise Fail(f"the statements failed under fakes (exit {r.returncode}): {err[:400]}")
+    calls = [json.loads(ln) for ln in log.read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
+    failed = [c["data"] for c in calls if c["cmd"] == "StepFailed"]
+    if failed:
+        raise Fail(f"a step failed under fakes: {failed}")
+    return calls
+
+
+def ours(calls, cmd):
+    return [i for i, c in enumerate(calls) if c["cmd"] == cmd and c["data"].get("TaskName") == "clauth-daemon"]
+
+
+def first_registration(ctx, name):
+    def go():
+        calls = ps_block_run(ctx, name)
+        reg = ours(calls, "Register-ScheduledTask")
+        if len(reg) != 1:
+            raise Fail(f"want one Register-ScheduledTask clauth-daemon, got {len(reg)}; calls: {[c['cmd'] for c in calls]}")
+        return calls, reg[0]
+    return ctx.once(("first", name), go)
+
+
+def task_action(ctx, name):
+    calls, i = first_registration(ctx, name)
+    acts = calls[i]["data"]["Actions"]
+    if calls[i]["data"]["Xml"] or len(acts) != 1:
+        raise Fail(f"want exactly one action passed as -Action / -InputObject, got {acts} (xml={calls[i]['data']['Xml']})")
+    return acts[0]
+
+
+def windows_on_checks(ctx, name):
+    def task():
+        calls, i = first_registration(ctx, name)
+        data, errs = calls[i]["data"], []
+        a = task_action(ctx, name)
+        exe, args = a["Execute"], a["Arguments"]
+        if Path(exe.replace("\\", "/")).name.lower() not in ("pwsh", "pwsh.exe"):
+            errs.append(f"the action runs {exe!r} (want pwsh)")
+        if not re.search(r"(?i)(?:^|\s)-w\w*\s+['\"]?hidden\b", args):
+            errs.append(f"the action's pwsh is not hidden: {args!r}")
+        if not DAEMON_RE.search(args):
+            errs.append(f"the action does not run `clauth daemon`: {args!r}")
+        if re.search(r"(?i)conhost|--headless|--replace", exe + " " + args):
+            errs.append(f"the action uses conhost/--headless/--replace: {exe} {args}")
+        trig = data["Triggers"]
+        if not any(t["AtLogOn"] and t["User"] in (FAKE_USER, f"{FAKE_DOMAIN}\\{FAKE_USER}") for t in trig):
+            errs.append(f"no logon trigger for the current user: {trig}")
+        if data["ExecutionTimeLimit"] not in ("TS:0", "PT0S", "0", "00:00:00"):
+            errs.append(f"execution time limit {data['ExecutionTimeLimit']!r} (want none: zero)")
+        starts = ours(calls, "Start-ScheduledTask")
+        if not [s for s in starts if s > i]:
+            errs.append("not started after registering")
+        banned = ps_inspect(ctx, name)["banned"]
+        if banned:
+            errs.append(f"the statements use {banned}")
+        return "; ".join(errs) or None
+
+    def restart():
+        need_ps(ctx)
+        args = task_action(ctx, name)["Arguments"]
+        m = re.search(r"(?is)(?:^|\s)-(?:c|command)\s+(.*)$", args)
+        enc = re.search(r"(?i)(?:^|\s)-(?:e|ec|encodedcommand)\s+(\S+)", args)
+        if m:
+            cmd = m.group(1)
+        elif enc:
+            import base64
+            cmd = base64.b64decode(enc.group(1)).decode("utf-16-le")
+        else:
+            return f"cannot read the action's command (-Command / -EncodedCommand): {args!r}"
+        d = ctx.dir("loop-")
+        script, log = d / "loop.ps1", d / "events.log"
+        script.write_text(PS_LOOP + "\n" + cmd + "\n", encoding="utf-8-sig", newline="\n")
+        log.write_text("", encoding="utf-8")
+        r = run_ps(ctx.ps_run, script, [], ps_env(ctx, log), timeout=60)
+        ev = log.read_text(encoding="utf-8-sig").splitlines()
+        if r.returncode:
+            return f"the action's command failed (exit {r.returncode}): {r.stderr.decode('utf-8', 'replace').strip()[:300]}"
+        if any(e.startswith("other ") for e in ev):
+            return f"the action's command ran something else: {[e for e in ev if e.startswith('other ')]}"
+        runs = [i for i, e in enumerate(ev) if e.startswith("daemon ")]
+        if any("--replace" in ev[i] for i in runs):
+            return f"the daemon gets --replace: {ev}"
+        if len(runs) < 2:
+            return f"the daemon is not run again after it exits: events {ev}"
+        gap = sum(float(e.split()[1]) for e in ev[runs[0]:runs[1]] if e.startswith("sleep "))
+        if gap > MAX_LOOP_GAP_S:
+            return f"{gap:g} s between an exit and the next run (want about a minute, at most {MAX_LOOP_GAP_S} s)"
+        return None
+
+    def unchanged():
+        calls = ps_block_run(ctx, name, existing=task_action(ctx, name))
+        bad = [calls[i]["cmd"] for cmd in ("Register-ScheduledTask", "Unregister-ScheduledTask", "Start-ScheduledTask",
+                                           "Stop-ScheduledTask") for i in ours(calls, cmd)]
+        bad += [c["cmd"] for c in calls if c["cmd"] == "schtasks"]
+        return f"the task with the same action was touched: {bad}" if bad else None
+
+    def changed():
+        a = dict(task_action(ctx, name))
+        a["Arguments"] = a["Arguments"] + " -stale"
+        calls = ps_block_run(ctx, name, existing=a)
+        reg = ours(calls, "Register-ScheduledTask")
+        if len(reg) != 1:
+            return f"want one Register-ScheduledTask clauth-daemon, got {len(reg)}"
+        if calls[reg[0]]["data"]["Actions"] != [task_action(ctx, name)]:
+            return f"re-registered with {calls[reg[0]]['data']['Actions']} (want the first run's action)"
+        if not [s for s in ours(calls, "Start-ScheduledTask") if s > reg[0]]:
+            return "not started after re-registering"
+        return None
+
+    p = f"R1.{name}"
+    return [
+        (f"{p}.task", "task clauth-daemon: logon trigger for the user, hidden pwsh running `clauth daemon` (no conhost "
+                      "--headless), no execution time limit, started after registering", task),
+        (f"{p}.restart", f"the action runs the daemon again within {MAX_LOOP_GAP_S} s of each exit", restart),
+        (f"{p}.unchanged", "a task with the same action: not registered or started again", unchanged),
+        (f"{p}.changed", "a task with another action: registered again, then started", changed),
+    ]
+
+
+def windows_off_check(ctx, name):
+    def f():
+        info = ps_inspect(ctx, name)
+        errs = []
+        if info["hits"]:
+            errs.append(f"code naming clauth-daemon: {info['hits']}")
+        if info["block"]:
+            errs.append(f"statements naming the clauth daemon: {info['block'][:200]!r}")
+        return "; ".join(errs) or None
+    return (f"R5.{name}", "no clauth-daemon task set-up in the rendered .ps1", f)
+
+
+# --- every render ---------------------------------------------------------------------------
+
+def no_replace_check(ctx, name):
+    def f():
+        bad = [ln.strip() for ln in code_lines(rendered(ctx, name)[1]) if DAEMON_RE.search(ln) and "--replace" in ln]
+        return f"`clauth daemon --replace`: {bad}" if bad else None
+    return (f"R6.{name}", "no `clauth daemon --replace` in the rendered script", f)
+
+
+def syntax_check(ctx, name):
+    def f():
+        kind, path = rendered(ctx, name)
+        if kind == "sh":
+            r = subprocess.run([ctx.sh, "-n", str(path)], capture_output=True, timeout=60)
+            return f"sh -n: {r.stderr.decode('utf-8', 'replace').strip()[:300]}" if r.returncode else None
+        errs = ps_inspect(ctx, name)["errors"]
+        return f"parse errors ({Path(ctx.ps_parse).name}): {errs[:5]}" if errs else None
+    kind = "ps1" if COMBOS[name][0] == "windows" else "sh"
+    return (f"R7.{name}", "the rendered script " + ("passes sh -n" if kind == "sh" else "parses without errors"), f)
+
+
+def real_paths():
+    out = {}
+    for rel in (UNIT_REL, PLIST_REL):
+        p = REAL_HOME / rel
+        out[rel] = p.stat().st_mtime if p.exists() else None
+    return out
+
+
+def main():
+    chez = shutil.which("chezmoi")
+    sh, sysdirs = find_sh()
+    missing = [n for n, p in (("chezmoi", chez), ("sh", sh)) if not p]
+    if missing:
+        print(f"CANNOT RUN: missing tool(s): {', '.join(missing)}")
+        return 2
+    ps_parse, ps_run = find_powershell()
+    before = real_paths()
+    tmp = tempfile.mkdtemp(prefix="clauth-daemon-test-")
+    try:
+        ctx = Ctx(chez, sh, sysdirs, ps_parse, ps_run, tmp)
+        ctx.fakes = make_fakes(ctx)
+        with ThreadPoolExecutor(max_workers=len(COMBOS)) as pool:
+            futs = {n: pool.submit(render, ctx, n) for n in COMBOS}
+            for n, fu in futs.items():
+                try:
+                    ctx.renders[n] = fu.result()
+                except Fail as e:
+                    ctx.renders[n] = str(e)
+
+        checks = windows_on_checks(ctx, "windows.on") + [windows_off_check(ctx, "windows.off")]
+        checks += linux_on_checks(ctx, "linux-amd64.on")
+        checks += [unix_absent_check(ctx, "linux-arm64.on", "R3"), unix_absent_check(ctx, "linux-amd64.off", "R5")]
+        checks += darwin_on_checks(ctx, "darwin.on") + [unix_absent_check(ctx, "darwin.off", "R5")]
+        checks += [no_replace_check(ctx, n) for n in COMBOS] + [syntax_check(ctx, n) for n in COMBOS]
+
+        def run_one(check):
+            try:
+                return check[2]()
+            except Missing as e:
+                return Missing(str(e))
+            except Fail as e:
+                return str(e)
+
+        with ThreadPoolExecutor(max_workers=min(8, (os.cpu_count() or 2) * 2)) as pool:
+            results = list(pool.map(run_one, checks))
+        after = real_paths()
+        checks.append(("HOME.real-untouched", f"the real ~/{UNIT_REL} and ~/{PLIST_REL} are untouched", None))
+        results.append(None if after == before else f"changed under the real home: {before} -> {after}")
+
+        failed = skipped = 0
+        for (name, desc, _), err in zip(checks, results):
+            if isinstance(err, Missing):
+                skipped += 1
+                print(f"SKIP {name} {desc}: {err}")
+            elif err:
+                failed += 1
+                print(f"FAIL {name} {desc}: {err}")
+            else:
+                print(f"PASS {name} {desc}")
+        run = len(checks) - skipped
+        print(f"{run - failed}/{run} passed" + (f", {skipped} skipped" if skipped else ""))
+        return 1 if failed else 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
