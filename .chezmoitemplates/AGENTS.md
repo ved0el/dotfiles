@@ -63,6 +63,9 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   `<scoop>\modules` is on the USER PSModulePath, seen by both 5.1 and 7. NEVER `Install-Module`/
   `Install-PSResource` from the 5.1 bootstrap — 5.1 and 7 don't see each other's CurrentUser modules.
 - WinPS 5.1 strips `"` from native args — escape JSON as `\"` (see the codegraph MCP add).
+- `Add-Content` writes no newline BEFORE its value: append to a file the user edits (`$PROFILE`,
+  git's ignore) with part 1's `Add-Line`, which first ends a last line that has none. The `$PROFILE`
+  wiring also splits a line an older run glued on, rewriting the file as Latin-1 (byte for byte).
 - Under `$ErrorActionPreference = 'Stop'`, 5.1 turns a native command's REDIRECTED stderr
   (`2>$null`, `*>`) into a terminating error. Probe native exit codes inside
   `& { $ErrorActionPreference = 'Continue'; <cmd> 2>&1 | Out-Null; $LASTEXITCODE -eq 0 }`.

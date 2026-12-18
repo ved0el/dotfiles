@@ -124,6 +124,12 @@ function Protect-Root([string]$Root) {
       '*S-1-5-32-545:(OI)(CI)RX' '*S-1-5-11:(OI)(CI)RX'
   }
 }
+# Append $Line to a file the user edits too. Add-Content writes no newline BEFORE its value, so after
+# a last line without one the two became one line (`Import-Module X. '<profile>'`: neither loaded).
+function Add-Line([string]$Path, [string]$Line) {
+  $text = if (Test-Path $Path) { Get-Content -Raw $Path }
+  Add-Content -Path $Path -Value $(if ($text -and $text -notmatch '\n$') { '', $Line } else { $Line })
+}
 foreach ($kv in @(@('SCOOP', $ScoopDir), @('MISE_DATA_DIR', $MiseDir))) {
   [Environment]::SetEnvironmentVariable($kv[0], $kv[1], 'User')
   Set-Item "env:$($kv[0])" $kv[1]
@@ -414,7 +420,7 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
   # excludes file (unmanaged — Claude Code appends to it too), idempotently.
   $gitIgnore = Join-Path $HOME '.config/git/ignore'
   if (-not ((Test-Path $gitIgnore) -and (Select-String -Path $gitIgnore -SimpleMatch -Pattern '.codegraph/' -Quiet))) {
-    Add-Content -Path $gitIgnore -Value '.codegraph/'
+    Add-Line $gitIgnore '.codegraph/'
   }
 }
 {{ end -}}
@@ -461,7 +467,8 @@ if (Get-Command yasbc -ErrorAction SilentlyContinue) {
 # --- wire the chezmoi-managed profile into the real $PROFILE for BOTH PowerShell 7
 #     and Windows PowerShell 5.1. GetFolderPath('MyDocuments') is OneDrive-aware, so
 #     this is correct even when Documents is redirected. Idempotent: only adds the
-#     dot-source line once. ---
+#     dot-source line once, and splits one an older run glued onto the user's last line
+#     (Add-Line). Read and written as Latin-1 (one char per byte): the file keeps its bytes. ---
 $Managed = Join-Path $XdgConfig 'powershell\profile.ps1'
 $Docs = [Environment]::GetFolderPath('MyDocuments')
 $ProfilePaths = @(
@@ -469,11 +476,19 @@ $ProfilePaths = @(
   (Join-Path $Docs 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1')  # Windows PowerShell 5.1
 )
 $ShimLine = ". '$Managed'"
+$Latin1 = [Text.Encoding]::GetEncoding(28591)
+# Glued = after other text (not just a UTF-8 BOM), at the end of its line.
+$Glued = "(?<=[^\r\n])(?<!^\xEF\xBB\xBF)$([regex]::Escape($ShimLine))(?=\r?\n|\z)"
 foreach ($profilePath in $ProfilePaths) {
   New-Item -ItemType Directory -Force -Path (Split-Path $profilePath) | Out-Null
+  if (Test-Path $profilePath) {
+    $old = $Latin1.GetString([IO.File]::ReadAllBytes($profilePath))
+    $new = $old -replace $Glued, "`r`n`$0"
+    if ($new -cne $old) { [IO.File]::WriteAllBytes($profilePath, $Latin1.GetBytes($new)) }
+  }
   if (-not (Test-Path $profilePath) -or
       -not (Select-String -Path $profilePath -SimpleMatch $Managed -Quiet)) {
-    Add-Content -Path $profilePath -Value $ShimLine
+    Add-Line $profilePath $ShimLine
   }
 }
 
