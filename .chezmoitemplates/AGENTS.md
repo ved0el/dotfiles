@@ -8,7 +8,7 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   counts a throw or non-zero exit; `Complete-Bootstrap` exits 1 if any failed. `install.ps1` (README's one-liner)
   uses `--keep-going` so a failed part 1 doesn't skip part 2; part 2 stops when part 1 left no mise.
 - **Stage 1** (fresh box, `SCOOP` not yet in chezmoi's env — `bootstrap-ready`): part 1 runs
-  preflight → env/roots → scoop → git → pwsh MSI → VC++, then `Complete-Bootstrap` + the "open a new
+  preflight → env/roots → scoop → git → pwsh → VC++, then `Complete-Bootstrap` + the "open a new
   PowerShell 7, `chezmoi apply`" message and `exit 0`. A new step that the next apply doesn't need
   goes AFTER that gate.
 - **Preflight, before changing anything** (part 1): exit on an elevated terminal (scoop's
@@ -42,17 +42,21 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   registers only `JetBrainsMono[NL] Nerd Font Mono` (short `… NFM`), so the terminal's face is
   `JetBrainsMono Nerd Font Mono`; `-NF` would register `… Nerd Font`.
 - WinPS 5.1 is an OS component — never "remove" it; pwsh's profile only aliases `powershell` → `pwsh`.
-- scoop is per-user and never elevated. **pwsh 7 comes from winget's MSI** (`--installer-type wix
-  --scope machine`, one UAC prompt) at the FIXED `$env:ProgramFiles\PowerShell\7` — NOT winget's
-  default MSIX, whose `WindowsApps\Microsoft.PowerShell_<version>_…` dir moves on every update.
-  `--custom 'USE_MU=1 ENABLE_MU=1'` opts it into Microsoft Update (patches via Windows Update; a new
-  7.x line = the user's, README — winget may list it as MSIX only, so the GitHub MSI if the release ships one (7.7.0 ships none:
-  stay on the LTS line); the bootstrap only installs,
-  and installs the newest version winget has AS an MSI).
-  Guarded on that path (an MSIX pwsh doesn't count); success = the file exists. A leftover MSIX is
-  only reported, never removed by the bootstrap (it usually runs from that pwsh); it shares the winget
-  id, so `winget upgrade` compares it and skips the MSI. Flags also
-  `--silent --accept-package-agreements --accept-source-agreements --disable-interactivity`.
+- scoop is per-user and never elevated. **pwsh 7 comes from winget: one install, only if missing.**
+  - `ssh_server`: the MSI (`--installer-type wix --scope machine`, one UAC prompt) at the FIXED
+    `$env:ProgramFiles\PowerShell\7`, on the Machine PATH — sshd needs it, and Task Scheduler looks a
+    task's bare exe up on the Machine PATH only (hc-server, autologon-lock). NOT winget's default MSIX,
+    whose `WindowsApps\Microsoft.PowerShell_<version>_…` dir moves on every update. `--custom
+    'USE_MU=1 ENABLE_MU=1'` opts it into Microsoft Update (patches via Windows Update; a new 7.x line =
+    the user's, README: the GitHub MSI if the release ships one, else stay on the LTS line). Guarded on
+    that path (an MSIX pwsh doesn't count); success = the file exists.
+  - Every other box: winget's default MSIX (`--installer-type msix`, the newest line, `winget upgrade`).
+    Guarded on `Get-Command pwsh` (any pwsh counts: a box with the MSI keeps it until the user switches,
+    README); success = `Get-AppxPackage Microsoft.PowerShell`. Its alias is on the User PATH, so a task
+    there runs WinPS 5.1 by its System32 path, never a bare exe (part 2's `clauth-daemon`).
+  - Both side by side share the winget id (`winget upgrade` updates only one): reported, never removed
+    by the bootstrap (it usually runs from one of them). Flags also
+    `--silent --accept-package-agreements --accept-source-agreements --disable-interactivity`.
 - Every `.ps1` bootstrap **resets `PSModulePath` to 5.1's own list first** — inherited from pwsh
   7, 5.1 autoloads pwsh's modules and dies (only when pwsh's `$PSHOME` is readable, e.g. CI).
 - A module the pwsh profile needs comes **from scoop** (PSFzf = extras `psfzf`): scoop's

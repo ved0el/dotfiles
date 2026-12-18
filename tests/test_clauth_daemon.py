@@ -127,12 +127,12 @@ def find_sh():
 
 
 def find_powershell():
-    """(parser PowerShell, action PowerShell): WinPS 5.1 parses where it exists (it runs the bootstrap),
-    else pwsh; the task's action runs pwsh, else WinPS. None where neither exists."""
+    """(parser PowerShell, action PowerShell): WinPS 5.1 where it exists (it runs the bootstrap and the
+    task's action), else pwsh. None where neither exists."""
     winps = Path(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     winps = str(winps) if os.name == "nt" and winps.is_file() else None
     pwsh = shutil.which("pwsh")
-    return winps or pwsh, pwsh or winps
+    return winps or pwsh, winps or pwsh
 
 
 class Ctx:
@@ -919,10 +919,11 @@ def windows_on_checks(ctx, name):
         data, errs = calls[i]["data"], []
         a = task_action(ctx, name)
         exe, args = a["Execute"], a["Arguments"]
-        if Path(exe.replace("\\", "/")).name.lower() not in ("pwsh", "pwsh.exe"):
-            errs.append(f"the action runs {exe!r} (want pwsh)")
+        if not re.search(r"(?i)\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$", exe):
+            errs.append(f"the action runs {exe!r} (want WinPS 5.1 by its System32 path: a task looks a bare exe "
+                        "up on the Machine PATH only)")
         if not re.search(r"(?i)(?:^|\s)-w\w*\s+['\"]?hidden\b", args):
-            errs.append(f"the action's pwsh is not hidden: {args!r}")
+            errs.append(f"the action's PowerShell is not hidden: {args!r}")
         if not DAEMON_RE.search(args):
             errs.append(f"the action does not run `clauth daemon`: {args!r}")
         if re.search(r"(?i)conhost|--headless|--replace", exe + " " + args):
@@ -999,7 +1000,7 @@ def windows_on_checks(ctx, name):
 
     p = f"R1.{name}"
     return [
-        (f"{p}.task", "task clauth-daemon: logon trigger for the user, hidden pwsh running `clauth daemon` (no conhost "
+        (f"{p}.task", "task clauth-daemon: logon trigger for the user, hidden Windows PowerShell by its System32 path running `clauth daemon` (no conhost "
                       "--headless), no execution time limit, started after registering", task),
         (f"{p}.restart", f"the action's command runs `clauth daemon` (and nothing else), again within "
                                 f"{MAX_LOOP_GAP_S} s of each exit", restart),

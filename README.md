@@ -197,15 +197,21 @@ one per line, `#` for comments; the list lives inside `.git`, so it is never com
 - `XDG_CONFIG_HOME=~/.config`, so tools read the same config tree as on Unix.
 - `tiling`: komorebi + whkd start at logon via komorebi's own autostart shortcut (no console flash); yasb via its own installer.
 - Typing `powershell` in pwsh opens pwsh; WinPS 5.1 stays (an OS component chezmoi's bootstrap runs on).
-- **pwsh 7 = one install, the MSI** at `C:\Program Files\PowerShell\7` (winget `--installer-type wix`,
-  never the Store/MSIX one). Updates: patches (7.x.y) come through **Windows Update** (the MSI is
-  opted into Microsoft Update). A new release line (7.x → 7.y): winget often lists it as MSIX only
-  (7.7.0 is) and then refuses ("install technology is different") — install that line's
-  `PowerShell-7.y.z-win-x64.msi` from github.com/PowerShell/PowerShell/releases over the old one
-  (never uninstall first: a failed install leaves no pwsh at all). Some releases ship no MSI at all
-  (7.7.0: MSIX + zip only) — then stay on the LTS line (7.6), which Windows Update keeps patching.
-  A Store/MSIX pwsh beside it shadows it and hides the MSI from `winget upgrade` — remove it from
-  Windows PowerShell with every pwsh closed: `Get-AppxPackage Microsoft.PowerShell | Remove-AppxPackage`.
+- **pwsh 7 = one install, from winget.** Which one depends on `ssh_server`:
+  - **An SSH server gets the MSI** at `C:\Program Files\PowerShell\7` (`--installer-type wix`): sshd
+    and its logon tasks need that fixed path. Patches (7.x.y) come through **Windows Update** (the MSI
+    is opted into Microsoft Update). A new release line (7.x → 7.y): winget often lists it as MSIX only
+    and then refuses ("install technology is different") — install that line's
+    `PowerShell-7.y.z-win-x64.msi` from github.com/PowerShell/PowerShell/releases over the old one
+    (never uninstall first: a failed install leaves no pwsh at all). A line with no MSI (7.7: MSIX +
+    zip only) is skipped: stay on the LTS line (7.6). A Store/MSIX pwsh beside it shadows it and hides
+    the MSI from `winget upgrade` — remove it from Windows PowerShell with every pwsh closed:
+    `Get-AppxPackage Microsoft.PowerShell | Remove-AppxPackage`.
+  - **Every other box gets winget's default package, the MSIX** — the newest line, updated with
+    `winget upgrade Microsoft.PowerShell`. A box that already has the MSI keeps it. To switch: install
+    the MSIX first (`winget download --id Microsoft.PowerShell --installer-type msix`, then
+    `Add-AppxPackage` the downloaded package: winget itself refuses while the MSI is there), then close every
+    pwsh and remove "PowerShell 7-x64" in Settings > Apps.
 - Visual C++ 2015-2022 runtimes (x64 + x86) from winget, upgraded to the newest on every
   bootstrap run — the one step that shows a UAC prompt (a system-wide runtime).
 - A scoop or mise root outside your user profile (another drive) gets a locked-down ACL: read and execute for

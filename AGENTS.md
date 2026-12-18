@@ -39,7 +39,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
     a `.sh` can't run on Windows, so it MUST be ignored, not rendered empty.
   - **Two stages on a fresh box** — gate `.chezmoitemplates/bootstrap-ready`, read from chezmoi's
     env at render time (Unix: `$SHELL` = zsh, + brew on PATH on macOS; Windows: `SCOOP` set). Until
-    it holds, part 1 runs only its base steps (pkg manager, git/curl, zsh; Windows + pwsh MSI, VC++),
+    it holds, part 1 runs only its base steps (pkg manager, git/curl, zsh; Windows + pwsh, VC++),
     prints the manual step (chsh + re-login / a new terminal) + `chezmoi apply`, exits 0; part 2 is
     `.chezmoiignore`d. The new login flips the gate = a new fingerprint, so the next apply runs
     stage 2. Stage-1 steps stay ungated (run 2 re-walks their guards); everything else goes after
@@ -61,7 +61,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - Profile keys `cli_tools`, `dev_runtimes`, `tiling` (macOS + Windows; Windows sub-key `tiling_autostart`, default true,
   false = komorebi/whkd don't autostart, yasb only), `gui_apps` — plus the
   `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; only it gets hc (herdr-core), started at boot; Linux also gets Tailscale (as with `gui_apps`) and, without `gui_apps`, the Ovis server; a `gui_apps` box starts the Ovis app at sign-in;
-  Windows also scoop `no_junction`. Nothing else comes back after a reboot but clauth's daemon (`cli_tools`, Tools -> clauth): the user runs `clc` / `clr`, and
+  Windows also pwsh's MSI at its fixed path and scoop `no_junction`. Nothing else comes back after a reboot but clauth's daemon (`cli_tools`, Tools -> clauth): the user runs `clc` / `clr`, and
   Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoop_dir`/`mise_data_dir` and, with `tiling` on Windows, `server_monitor_sites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
   `chezmoi init` (`.chezmoi.toml.tmpl` → `~/.config/chezmoi/chezmoi.toml`, which overrides
   `.chezmoidata.yaml`). `apply` never re-prompts: re-run `init` or edit that file.
@@ -84,7 +84,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
   scoop; GUI app / installer / service / system runtime → winget (macOS: brew cask, Linux: apt).
   Never the same package in two managers. GUI apps install at the vendor's default path and
   scope — no `--location`/`--scope` (self-updaters write back to the default); only pin an
-  installer (pwsh's MSI) when a config or task hardcodes the exe path.
+  installer (pwsh's MSI, `ssh_server` only) when a config or task hardcodes the exe path.
 - **`gui_apps` profile** = the essential GUI apps in `.chezmoidata.yaml` `appList.<os>` (winget ids /
   brew casks; Linux: Tailscale + Brave Origin from vendor repos, hardcoded in the .sh bootstrap;
   Tailscale also with `ssh_server`, the user made its operator so Ovis can `tailscale serve`; joining is by hand).
@@ -96,7 +96,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 - OS package managers only for what mise can't do, installed only if missing: brew/apt `git curl`
   (+`zsh` on Linux, `mole`/`yabai`/`skhd` on macOS; mole on Linux/Windows = its official
   installer into `~/.local/share/mole`, never mise — one repo tags all 3 OS builds); scoop `git mise openssl starship gsudo
-  JetBrainsMono-NF-Mono psfzf`; winget `Microsoft.PowerShell` (its MSI, only if missing — `.chezmoitemplates/AGENTS.md`) +
+  JetBrainsMono-NF-Mono psfzf`; winget `Microsoft.PowerShell` (only if missing: the MSI on `ssh_server`, else the MSIX — `.chezmoitemplates/AGENTS.md`) +
   `Microsoft.VCRedist.2015+.{x64,x86}` (+arm64) — always run:
   `winget install` upgrades an installed package, exit `0x8A15002B`/`0x8A150061` = already current. Guard on the
   COMMAND (a module: on `scoop list | Out-String` — `Select-String` on its objects never matches; a
@@ -122,7 +122,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
   releases have no Linux ARM build, so the tool list skips it there). Its profiles and logins are
   machine-local (`~/.clauth`, which holds every account's credentials: denied to Claude's Read/Edit), never managed. The yasb bar shows them: `dot_config/yasb/AGENTS.md`.
   Its daemon (`clauth daemon`; clauth ships no supervisor) is kept running by bootstrap part 2, started at login and again
-  60 s after it exits: Windows a logon task `clauth-daemon` (hidden pwsh loop), Linux the systemd user unit
+  60 s after it exits: Windows a logon task `clauth-daemon` (hidden WinPS 5.1 loop by its System32 path: a task looks a bare exe up on the Machine PATH only), Linux the systemd user unit
   `clauth-daemon.service` (`Restart=always`, `KillMode=process`; no user session = a hint on stderr), macOS the
   LaunchAgent `local.clauth-daemon` (`KeepAlive`). Never `--replace`: a daemon started by hand wins.
 - **Codex CLI and Grok Build: the bootstrap installs no other agent.** A box that wants one installs
@@ -157,7 +157,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
   writes a unit/plist and then calls the service manager removes the file when the call fails: the
   retry skips a file whose content is current, so it would never redo the call.
 - **Before editing a `.ps1` bootstrap or any Windows setup step, read `.chezmoitemplates/AGENTS.md`**
-  (preflight, `SCOOP`/`MISE_DATA_DIR`, `no_junction`, pwsh MSI, fonts, WinPS 5.1 quirks).
+  (preflight, `SCOOP`/`MISE_DATA_DIR`, `no_junction`, pwsh, fonts, WinPS 5.1 quirks).
 - **The herdr TUI is retired** (not in mise; a box that wants it runs `mise use -g herdr` and `herdr integration install claude` itself, machine-local), and
   so are the `claude remote-control` boot server and psmux. The bootstrap no longer cleans up after them: a box that
   still has a `herdr-server` / `claude-rc` / `psmux-restore` task, a `herdr.service` / `claude-rc.service` unit, the herdr

@@ -165,18 +165,22 @@ if (-not $cgHave) {
 }
 
 # clauth's daemon (usage refresh, auto-switch on exhaustion, the cached usage the yasb bar reads) at
-# logon: clauth ships no supervisor. One task per sign-in hosts a retry loop, so one hidden pwsh (one
-# console flash at logon) covers a crash and a daemon started by hand (a second one exits at once:
-# the loop takes over within a minute of that one ending). No time limit: the default stops a task
-# after 3 days. pwsh -WindowStyle Hidden, NEVER `conhost --headless` (see the agentmemory task).
+# logon: clauth ships no supervisor. One task per sign-in hosts a retry loop, so one hidden Windows
+# PowerShell (one console flash at logon) covers a crash and a daemon started by hand (a second one
+# exits at once: the loop takes over within a minute of that one ending). No time limit: the default
+# stops a task after 3 days. WinPS 5.1 by its fixed System32 path, not pwsh: Task Scheduler looks a
+# bare exe up on the Machine PATH only, which a non-ssh_server box's pwsh (winget's MSIX alias) is not
+# on, nor always WinPS's own dir; nor does this always-running loop hold pwsh's files during an update.
+# -WindowStyle Hidden, NEVER `conhost --headless` (see the agentmemory task).
 # Re-registered only when missing or its action differs; a running old loop is stopped first.
 $cdArgs = '-NoLogo -NoProfile -WindowStyle Hidden -Command while ($true) { mise --cd $HOME exec -- clauth daemon; Start-Sleep -Seconds 60 }'
+$cdExe = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $cdTask = Get-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction SilentlyContinue
-if (-not $cdTask -or $cdTask.Actions[0].Execute -ne 'pwsh.exe' -or $cdTask.Actions[0].Arguments -ne $cdArgs) {
+if (-not $cdTask -or $cdTask.Actions[0].Execute -ne $cdExe -or $cdTask.Actions[0].Arguments -ne $cdArgs) {
   Invoke-Step 'clauth-daemon task' {
     if ($cdTask) { Stop-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction Stop }
     Register-ScheduledTask -TaskName 'clauth-daemon' -Force -ErrorAction Stop `
-      -Action (New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument $cdArgs -WorkingDirectory $HOME) `
+      -Action (New-ScheduledTaskAction -Execute $cdExe -Argument $cdArgs -WorkingDirectory $HOME) `
       -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) `
       -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)) | Out-Null
     Start-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction Stop
