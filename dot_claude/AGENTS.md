@@ -27,6 +27,11 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `claude --resume` / `--continue`.
 - `/feedback` is off (`DISABLE_FEEDBACK_COMMAND` in the managed `env`): it uploads the whole
   transcript, kept for years — client and internal file contents included.
+- The claude.ai connectors are off (`ENABLE_CLAUDEAI_MCP_SERVERS=false` in the managed `env`): their tools
+  load at every session start in every project. A project that needs them sets it to `"true"` in its own
+  `.claude/settings.json` (`disableClaudeAiConnectors` was not used: a project cannot turn that back on).
+  `deniedMcpServers` (claude.ai Microsoft 365, `mailspring-mcp`) is a list, so the template's replaces the
+  live one; a project that needs a denied server needs its entry removed here.
 - **`permissions.allow` = read-only commands only, Bash + PowerShell twins.** An allow rule skips
   auto mode's safety check, and **rtk's hook returns `allow` for any command an allow rule matches**
   (with `Bash(git:*)` it auto-ran `git push --force`). No file-content readers either (rg, fd,

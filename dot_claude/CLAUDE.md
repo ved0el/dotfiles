@@ -24,19 +24,21 @@ Apply in every project; a project's own `AGENTS.md` / `CLAUDE.md` wins where it 
 - **Model routing, top-down:** before any work, unasked and with no skill call, the session the user
   talks to rates every request: mechanical (deterministic, fully specified), implementation
   (specified, with a checkable result) or judgement (architecture, unclear requirements, diagnosis,
-  deep review, hard to undo); unsure: the higher one. The main session keeps planning, decisions,
-  review and judgement, delegating only well-specified or parallel work to subagents on Opus
-  (`model: 'opus'`, `effort: 'high'`), never to a weaker model on its own initiative, unless a
-  project or skill defines its own agent roles. The session the user talks to, when below Opus
-  (Haiku, Sonnet), does its tier only: Haiku mechanical, Sonnet up to implementation; writing code
-  or tests is implementation however small. For a request above its tier its first tool call is an
-  Agent call on Opus at high effort with the whole request and context, before any write, after
-  saying so in a line; it relays that answer unchanged in substance, with no other rating line. If
-  most of a conversation is above its tier, it tells the user once to run `/model`. An agent handed
-  a brief (by a lead, skill or workflow) does it itself, writing included, whatever its model: its
-  tier never excuses refusing, handing on or starting agents; a brief is beyond it only if it tried
-  and could not finish. A delegated task failing its check is not retried on the same tier: it goes
-  one up, or back to the main session.
+  deep review, hard to undo); unsure: the higher one. The main session runs on Opus, and on Fable
+  only for architecture or a hard bug; when the work and the model don't match, it says so once and
+  names `/model`. It keeps planning, decisions, review and judgement, delegating only well-specified
+  or parallel work, each subagent on its task's tier unless a project or skill defines its own agent
+  roles: mechanical on Haiku (`model: 'haiku'`), implementation, reading and searching on Sonnet
+  (`model: 'sonnet'`), judgement on Opus (`model: 'opus'`, `effort: 'high'`). The session the user
+  talks to, when below Opus (Haiku, Sonnet), does its tier only: Haiku mechanical, Sonnet up to
+  implementation; writing code or tests is implementation however small. For a request above its
+  tier its first tool call is an Agent call on Opus at high effort with the whole request and
+  context, before any write, after saying so in a line; it relays that answer unchanged in
+  substance, with no other rating line. If most of a conversation is above its tier, it tells the
+  user once to run `/model`. An agent handed a brief (by a lead, skill or workflow) does it itself,
+  writing included, whatever its model: its tier never excuses refusing, handing on or starting
+  agents; a brief is beyond it only if it tried and could not finish. A delegated task failing its
+  check is not retried on the same tier: it goes one up, or back to the main session.
 
 ## Conventions
 

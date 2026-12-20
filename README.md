@@ -104,7 +104,9 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   `.chezmoitemplates/claude-settings.json` to share it. Two defaults are kept on purpose: the
   account's default model (an apply takes out a `/model` pick) and effort `max` for a session you
   open (the shells' `claude` adds `--effort max`; `/effort` or `claude --effort high` picks another).
-  Agents keep the effort their skill names.
+  Agents keep the effort their skill names. The claude.ai connectors (Gmail, Drive, Docs, …) are
+  off: a project that needs them sets `"ENABLE_CLAUDEAI_MCP_SERVERS": "true"` under `env` in its own
+  `.claude/settings.json`. `mailspring-mcp` is denied in every project.
 - **Claude theme:** `/theme` lists "Catppuccin Mocha" (`dot_claude/themes/`), Mocha's colors
   raised where they read too faint.
 - **Browsers:** Zen = personal (Firefox-based, so no agent tool can drive it), Brave's default
@@ -135,7 +137,8 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   Update by hand inside Claude: `claude plugin marketplace update`, then `claude plugin update <id>`.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: how sessions hand work
   over (a session never writes into a folder another live session owns; with none there it starts one) and pick a model (every
-  request is rated, and a session below Opus hands what is above its tier to an Opus subagent), the
+  request is rated; the main session runs on Opus, on Fable only for architecture or a hard bug, and gives each subagent its
+  task's tier: Haiku, Sonnet or Opus; a session below Opus hands what is above its tier to an Opus subagent), the
   owner's conventions (English by default, common doc standards, `AGENTS.md` per project, no
   project's details in another project) and the tool rules. A note about one machine goes in an
   unmanaged file in that machine's `~/.claude/rules/`, never into a synced file. A change to the file is
