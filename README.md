@@ -105,8 +105,9 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   account's default model (an apply takes out a `/model` pick) and effort `max` for a session you
   open (the shells' `claude` adds `--effort max`; `/effort` or `claude --effort high` picks another).
   Agents keep the effort their skill names. The claude.ai connectors (Gmail, Drive, Docs, …) are
-  off: a project that needs them sets `"ENABLE_CLAUDEAI_MCP_SERVERS": "true"` under `env` in its own
-  `.claude/settings.json`. `mailspring-mcp` is denied in every project.
+  off; a session that needs them starts with
+  `claude --settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'` (a project's own settings
+  can't turn them back on). `mailspring-mcp` is denied in every project.
 - **Claude theme:** `/theme` lists "Catppuccin Mocha" (`dot_claude/themes/`), Mocha's colors
   raised where they read too faint.
 - **Browsers:** Zen = personal (Firefox-based, so no agent tool can drive it), Brave's default
