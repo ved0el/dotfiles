@@ -31,13 +31,15 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   load at every session start in every project. A session that needs them starts with
   `claude --settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'`; a project's own `.claude/settings.json`
   can't turn them back on (tested). Not `disableClaudeAiConnectors`: nothing overrides it, not even `--settings`.
-  `deniedMcpServers` (claude.ai Microsoft 365, `mailspring-mcp`) is a list, so the template's replaces the
-  live one; a project that needs a denied server needs its entry removed here.
+  `deniedMcpServers` (claude.ai Microsoft 365) is a list, so the template's replaces the
+  live one; a project that needs a denied server needs its entry removed here. A denied server is hidden
+  from `claude mcp list`/`get` too: before its entry leaves the list, remove the server's own registration
+  (`claude mcp remove -s <scope> <name>`), or it comes back, failing, in every session.
 - **`permissions.allow` = read-only commands only, Bash + PowerShell twins.** An allow rule skips
   auto mode's safety check, and **rtk's hook returns `allow` for any command an allow rule matches**
   (with `Bash(git:*)` it auto-ran `git push --force`). No file-content readers either (rg, fd,
   bat, cat, head, jq, yq, …): the Read/Edit secret-path denies (`~/.ssh`, `.env*`, gh/Claude
-  tokens, Codex/Grok/clauth/agentmemory/ECC-observation/Mailspring/Beeper data, cloud and package-manager
+  tokens, Codex/Grok/clauth/agentmemory/ECC-observation/Beeper data, cloud and package-manager
   credentials, Windows credential stores, Brave/Zen/agent-browser data) don't cover the shell. `~/.noovado` and the
   transcripts are NOT denied: `nvd-rates` reads them. So: git/gh/mise/codegraph as
   read-only SUBCOMMANDS (`git status`, `gh pr view`, `mise ls`, `codegraph explore`, …), `ls`/`wc`/

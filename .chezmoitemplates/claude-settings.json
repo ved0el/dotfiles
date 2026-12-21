@@ -6,8 +6,7 @@
     "AGENTMEMORY_URL": "http://localhost:{{ includeTemplate "agentmemory-port" . }}"
   },
   "deniedMcpServers": [
-    { "serverName": "claude.ai Microsoft 365" },
-    { "serverName": "mailspring-mcp" }
+    { "serverName": "claude.ai Microsoft 365" }
   ],
   "permissions": {
     "allow": [
@@ -224,8 +223,6 @@
       "Edit(~/AppData/Roaming/agentmemory/**)",
       "Read(~/.local/share/ecc-homunculus/**/observations*.jsonl)",
       "Edit(~/.local/share/ecc-homunculus/**/observations*.jsonl)",
-      "Read(~/AppData/Roaming/Mailspring/**)",
-      "Edit(~/AppData/Roaming/Mailspring/**)",
       "Read(~/AppData/Roaming/BeeperTexts/**)",
       "Edit(~/AppData/Roaming/BeeperTexts/**)",
       "Read(~/AppData/Roaming/Microsoft/Credentials/**)",

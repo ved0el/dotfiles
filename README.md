@@ -107,7 +107,7 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   Agents keep the effort their skill names. The claude.ai connectors (Gmail, Drive, Docs, …) are
   off; a session that needs them starts with
   `claude --settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'` (a project's own settings
-  can't turn them back on). `mailspring-mcp` is denied in every project.
+  can't turn them back on).
 - **Claude theme:** `/theme` lists "Catppuccin Mocha" (`dot_claude/themes/`), Mocha's colors
   raised where they read too faint.
 - **Browsers:** Zen = personal (Firefox-based, so no agent tool can drive it), Brave's default
