@@ -16,7 +16,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   - Deleting a curated entry, or changing a hook's command, does NOT delete the old one live —
     remove it by hand too. Exception: the `$retired` block of `modify_settings.json` unsets keys and
     drops retired `permissions.allow` entries (the broad ones this list once had: whole `git`/`npx`/
-    `find`/`rg`/`head`/`scoop`/`winget`/`Remove-Item`, `git diff`/`git blame`) on every apply.
+    `find`/`rg`/`head`/`scoop`/`winget`/`Remove-Item`, `git diff`/`git blame`) and Mailspring's two
+    Read/Edit denies (its data folder is gone) on every apply.
     It also drops the retired rules-review reminder (a `SessionStart` entry naming
     `nvd-rules-review-due`); `.chezmoiremove` deletes that skill, its hook files and its stamp folder.
   - Output is sorted `toPrettyJson`; the first apply after Claude reorders keys shows `M`.

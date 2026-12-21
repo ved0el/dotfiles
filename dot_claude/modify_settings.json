@@ -79,6 +79,10 @@
 {{-   $keep := list -}}
 {{-   range (default list (get $perms "allow")) -}}{{- if not (has . $drop) -}}{{- $keep = append $keep . -}}{{- end -}}{{- end -}}
 {{-   $_ := set $perms "allow" $keep -}}
+{{- /* Retired deny entries: Mailspring's data folder (the app and its data are gone). */ -}}
+{{-   $keep = list -}}
+{{-   range (default list (get $perms "deny")) -}}{{- if not (has . (list "Read(~/AppData/Roaming/Mailspring/**)" "Edit(~/AppData/Roaming/Mailspring/**)")) -}}{{- $keep = append $keep . -}}{{- end -}}{{- end -}}
+{{-   $_ := set $perms "deny" $keep -}}
 {{- end -}}
 {{- /* Guard layer 2: whatever the sources render, a NEW allow entry must match the allowlist
      (.chezmoitemplates/allow-ok, the one copy never_rules.py reads too), else the apply fails. */ -}}
