@@ -100,6 +100,4 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
 
 ## Restart traps
 - Changing a label's STRUCTURE (adding/removing a span) needs a reload.
-- Frozen volume readout = yasb COM-callback bug, not config: `yasbc stop` + `start` (`yasbr` in
-  `profile.ps1`); `yasbc reload` does not fix it.
 - Clicking a popup right after a reload often does nothing — the bar is still being rebuilt.
