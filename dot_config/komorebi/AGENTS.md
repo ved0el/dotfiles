@@ -40,6 +40,9 @@ commit (`git log -S`).
   — floats every dialog/detached view and keeps the main window tiled. The main window is
   shown BEFORE it gets its `Autodesk Revit` title, so `Revit.exe` must also be in
   `object_name_change_applications` (re-evaluated on title change) or it is never managed.
+- **Gopeed floats by `Exe`** (`gopeed.exe`), not by class: its popups (Create Task, Download
+  progress) carry `FLUTTER_MULTI_WINDOW_WIN32_WINDOW`, which any Flutter multi-window app shares.
+  Tiled, each popup reflowed the workspace.
 - Get real identifiers from `%TEMP%\komorebi_plaintext.log*` (`hwnd`, `title`, `exe`, `class`).
   FLOATED windows are logged, IGNORED ones are not — never delete an `ignore_rules` entry on log
   silence.
