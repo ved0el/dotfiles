@@ -50,3 +50,5 @@ jobs:
         run: python3 -I tests/test_clauth_daemon.py
       - name: WSL guard (the hook on sample commands, and its Windows-only wiring)
         run: python3 -I tests/test_wsl_guard.py
+      - name: git-orphans reaper (one pass against fake processes)
+        run: python3 -I tests/test_git_orphans.py

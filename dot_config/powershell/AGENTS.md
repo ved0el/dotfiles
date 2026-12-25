@@ -1,6 +1,7 @@
 # AGENTS.md — PowerShell profile + starship (Windows)
 
-Scoped to `dot_config/powershell/profile.ps1` and `dot_config/starship.toml`. Bootstrap-side
+Scoped to `dot_config/powershell/profile.ps1` and `dot_config/starship.toml`; `git-orphans.ps1` beside
+them is part 2's reaper task, not the profile (root `AGENTS.md` -> Windows). Bootstrap-side
 pwsh/WinPS rules are in the root `AGENTS.md`. The "why" behind each rule is in its commit
 (`git log -S`).
 

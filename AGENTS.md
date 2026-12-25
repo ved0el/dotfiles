@@ -54,7 +54,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
 | `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), `themes/` (`/theme`), statuslines, usage-guard and WSL-guard hooks (`dot_claude/AGENTS.md`) |
 | `dot_local/bin/` | helper scripts (Unix) |
-| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard), `test_clauth_daemon.py` (clauth's daemon set-up, and the retry of part 2's other service units) and `test_wsl_guard.py` (the WSL guard); the last three run in CI `lint`; repo-only, chezmoi-ignored |
+| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard), `test_clauth_daemon.py` (clauth's daemon set-up, and the retry of part 2's other service units), `test_wsl_guard.py` (the WSL guard) and `test_git_orphans.py` (the git-orphans reaper); the last four run in CI `lint`; repo-only, chezmoi-ignored |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
 
 ## Profiles & OS
@@ -158,6 +158,12 @@ Render one template: `chezmoi execute-template < <source-file>`.
   retry skips a file whose content is current, so it would never redo the call.
 - **Before editing a `.ps1` bootstrap or any Windows setup step, read `.chezmoitemplates/AGENTS.md`**
   (preflight, `SCOOP`/`MISE_DATA_DIR`, `no_junction`, pwsh, fonts, WinPS 5.1 quirks).
+- **git on PATH = the real `git.exe`, never scoop's shim → `cmd\git.exe` launcher chain**: a caller that
+  kills git on a timeout (Claude Code's probes, agentmemory, Ovis) can hit a parent while it creates the
+  next process, which then waits suspended for good (with a conhost). `run_after_15` puts Git for
+  Windows' `git-core` dir (`git --exec-path`) right before scoop's shims, every apply. Part 2's logon
+  task `git-orphans` (hidden WinPS 5.1 loop, every 5 min, `~/.config/powershell/git-orphans.ps1`) stops
+  a git.exe that never ran: no CPU time, every thread suspended, over a minute old, parent gone.
 - **The herdr TUI is retired** (not in mise; a box that wants it runs `mise use -g herdr` and `herdr integration install claude` itself, machine-local), and
   so are the `claude remote-control` boot server and psmux. The bootstrap no longer cleans up after them: a box that
   still has a `herdr-server` / `claude-rc` / `psmux-restore` task, a `herdr.service` / `claude-rc.service` unit, the herdr

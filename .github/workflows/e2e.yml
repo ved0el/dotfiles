@@ -17,6 +17,7 @@ on:
       - 'dot_config/mise/**'
       - 'dot_config/sheldon/**'
       - 'dot_claude/modify_settings.json'
+      - 'dot_config/powershell/git-orphans.ps1'   # part 2's git-orphans task runs it
       - '.github/workflows/e2e.yml'
   pull_request:
     paths: *install-paths
@@ -128,6 +129,9 @@ jobs:
       - name: clauth daemon autostart in place
         shell: pwsh
         run: Get-ScheduledTask -TaskName 'clauth-daemon' -ErrorAction Stop | Out-Null
+      - name: git-orphans task in place
+        shell: pwsh
+        run: Get-ScheduledTask -TaskName 'git-orphans' -ErrorAction Stop | Out-Null
       - name: Verify $HOME matches the repo
         shell: pwsh
         run: |

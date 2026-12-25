@@ -188,6 +188,27 @@ if (-not $cdTask -or $cdTask.Actions[0].Execute -ne $cdExe -or $cdTask.Actions[0
 }
 {{ end -}}
 
+# git.exe processes that never ran (~/.config/powershell/git-orphans.ps1 says how they come about), on
+# every box: one hidden Windows PowerShell per sign-in runs that script every 5 minutes. By its System32
+# path (a task looks a bare exe up on the Machine PATH only), -WindowStyle Hidden (NEVER
+# `conhost --headless`), no time limit (the default stops a task after 3 days), -ExecutionPolicy Bypass
+# (it runs a .ps1, which a Restricted policy would block without a word). Each pass runs the script as
+# it is on disk, so a change to it needs no new task.
+# Re-registered only when missing or its action differs; a running old loop is stopped first.
+$goArgs = '-NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command while ($true) { & (Join-Path $HOME .config\powershell\git-orphans.ps1); Start-Sleep -Seconds 300 }'
+$goExe = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$goTask = Get-ScheduledTask -TaskName 'git-orphans' -ErrorAction SilentlyContinue
+if (-not $goTask -or $goTask.Actions[0].Execute -ne $goExe -or $goTask.Actions[0].Arguments -ne $goArgs) {
+  Invoke-Step 'git-orphans task' {
+    if ($goTask) { Stop-ScheduledTask -TaskName 'git-orphans' -ErrorAction Stop }
+    Register-ScheduledTask -TaskName 'git-orphans' -Force -ErrorAction Stop `
+      -Action (New-ScheduledTaskAction -Execute $goExe -Argument $goArgs -WorkingDirectory $HOME) `
+      -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) `
+      -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)) | Out-Null
+    Start-ScheduledTask -TaskName 'git-orphans' -ErrorAction Stop
+  }
+}
+
 {{ if and .ssh_server .cli_tools -}}
 # ssh_server profile (opt-in per machine): herdr-core (`hc`) at logon (with autologon that is right after
 # boot), and the Ovis app with gui_apps (part 1's Startup shortcut). No session comes back by itself

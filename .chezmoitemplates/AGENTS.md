@@ -19,7 +19,9 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   profile + scoop shims) only if unset; `CLAUDE_CODE_GIT_BASH_PATH` → scoop's versioned `bash.exe`
   (Claude can't derive it from the `git.exe` shim) if unset or still pointing into scoop's git
   elsewhere (the old `current` junction fails over SSH) — in `run_after_15-git-bash-path.ps1`
-  (every apply: under `no_junction` each `scoop update git` deletes the versioned dir). `bootstrap-steps.ps1`'s `Set-GitHubToken`
+  (every apply: under `no_junction` each `scoop update git` moves git to a new versioned dir; the old one
+  stays until `scoop cleanup`), which also keeps
+  git's `git-core` dir on the User PATH (root `AGENTS.md` -> Windows). `bootstrap-steps.ps1`'s `Set-GitHubToken`
   exports a logged-in gh's token (gh = a mise tool) as `GITHUB_TOKEN` for mise's API calls;
   part 1 calls it again right before `mise install`, once mise's shims are on PATH, and removes it from its own environment right after, so no vendor installer sees it.
 - **`SCOOP` / `MISE_DATA_DIR` are User scope, set BEFORE installing** (the installers read them;
@@ -53,7 +55,7 @@ pointers (PowerShell profile, WM) are in the root `AGENTS.md`; the "why" is in t
   - Every other box: winget's default MSIX (`--installer-type msix`, the newest line, `winget upgrade`).
     Guarded on `Get-Command pwsh` (any pwsh counts: a box with the MSI keeps it until the user switches,
     README); success = `Get-AppxPackage Microsoft.PowerShell`. Its alias is on the User PATH, so a task
-    there runs WinPS 5.1 by its System32 path, never a bare exe (part 2's `clauth-daemon`).
+    there runs WinPS 5.1 by its System32 path, never a bare exe (part 2's `clauth-daemon`, `git-orphans`).
   - Both side by side share the winget id (`winget upgrade` updates only one): reported, never removed
     by the bootstrap (it usually runs from one of them). Flags also
     `--silent --accept-package-agreements --accept-source-agreements --disable-interactivity`.

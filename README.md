@@ -226,6 +226,11 @@ one per line, `#` for comments; the list lives inside `.git`, so it is never com
   starship…) work in an sshd session too (sshd won't follow scoop's `current` junctions).
 - Claude Code finds scoop's Git Bash through
   `CLAUDE_CODE_GIT_BASH_PATH`; WinPS 5.1 gets `RemoteSigned` for CurrentUser (its default blocks scripts).
+- `git` on PATH is Git for Windows' own `git.exe` (its `git-core` folder, right before scoop's shims,
+  refreshed on every apply), not scoop's shim and launcher: a program that stops a slow git on a
+  timeout (Claude Code, Ovis) could leave a git stuck for good, each with its own console host. Open
+  terminals, Claude Code and Ovis see it after a restart; a logon task (`git-orphans`) stops a stuck
+  git every 5 minutes. After `scoop update git`, `cza` points it at the new version.
 - Terminal sessions live in the Ovis app's own herdr-core; with `ssh_server`, SSH's `hc` uses a
   separate one (README -> Ovis).
 

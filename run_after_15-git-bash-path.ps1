@@ -1,6 +1,7 @@
-# Keeps CLAUDE_CODE_GIT_BASH_PATH on scoop's CURRENT git. run_after_ (every `chezmoi apply`), not
-# part of run_onchange_10: under no_junction (ssh_server profile) the path is versioned, so each
-# `scoop update git` deletes the old dir and Claude Code falls back to WSL's bash.exe.
+# Keeps CLAUDE_CODE_GIT_BASH_PATH and git on PATH (end of file) on scoop's CURRENT git. run_after_
+# (every `chezmoi apply`), not part of run_onchange_10: under no_junction (ssh_server profile) the
+# path is versioned, so each `scoop update git` moves git to a new dir; the old one stays until
+# `scoop cleanup`, after which Claude Code falls back to WSL's bash.exe.
 # Claude Code runs its shell tool in Git Bash, found from git.exe's location - scoop's git.exe is
 # a shim in <scoop>\shims, so that lookup misses bash. Point it there when unset, or when it
 # still points into scoop's git at another path (the old `current` junction — unreachable over
@@ -26,4 +27,28 @@ $curBash = [Environment]::GetEnvironmentVariable('CLAUDE_CODE_GIT_BASH_PATH', 'U
 if ($gitBash -and (Test-Path $gitBash) -and (-not $curBash -or ($curBash -like "$ScoopDir\apps\git\*" -and $curBash -ne $gitBash))) {
   [Environment]::SetEnvironmentVariable('CLAUDE_CODE_GIT_BASH_PATH', $gitBash, 'User')
   Write-Host "[git-bash] CLAUDE_CODE_GIT_BASH_PATH -> $gitBash (restart Claude Code)"
+}
+
+# git on PATH = the real git.exe (Git for Windows' git-core dir), not the shim -> cmd\git.exe launcher
+# -> git.exe chain: a caller that kills git on a timeout (Claude Code's probes, agentmemory, Ovis) can
+# hit the shim or the launcher while it is still creating the next process, which then waits suspended
+# for good (part 2's git-orphans task stops those). The dir goes right before scoop's shims, so the
+# entries in front of the shims keep winning over the DLLs it also holds, and it replaces its own entry
+# from an older version.
+$gitExe = if ($gitPrefix) { Join-Path $gitPrefix 'cmd\git.exe' }
+if ($gitExe -and (Test-Path $gitExe)) {
+  $gitCore = "$(& $gitExe --exec-path 2>$null)".Replace('/', '\')
+  if ($gitCore -and (Test-Path (Join-Path $gitCore 'git.exe'))) {
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $dirs = [Collections.Generic.List[string]]::new()
+    foreach ($d in $userPath -split ';') {
+      if ($d -and $d.TrimEnd('\') -ne $gitCore -and $d -notlike "$ScoopDir\apps\git\*\libexec\git-core") { $dirs.Add($d) }
+    }
+    $shims = Join-Path $ScoopDir 'shims'
+    $dirs.Insert([Math]::Max(0, $dirs.FindIndex([Predicate[string]] { param($d) $d.TrimEnd('\') -eq $shims })), $gitCore)
+    if (($dirs -join ';') -ne $userPath) {
+      [Environment]::SetEnvironmentVariable('Path', ($dirs -join ';'), 'User')
+      Write-Host "[git] PATH -> $gitCore (restart terminals, Claude Code and Ovis)"
+    }
+  }
 }
