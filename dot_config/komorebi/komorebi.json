@@ -109,11 +109,6 @@
     },
     {
       "kind": "Title",
-      "id": "Desktop Media Player",
-      "matching_strategy": "Contains"
-    },
-    {
-      "kind": "Title",
       "id": "_crx_",
       "matching_strategy": "StartsWith"
     },
@@ -160,11 +155,6 @@
       "kind": "Exe",
       "id": "pwsh.exe",
       "matching_strategy": "Equals"
-    },
-    {
-      "kind": "Class",
-      "id": "Tauri Window",
-      "matching_strategy": "Contains"
     },
     {
       "kind": "Exe",

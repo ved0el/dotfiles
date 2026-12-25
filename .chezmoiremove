@@ -5,3 +5,5 @@
 .claude/hooks/nvd-rules-review-due.ps1
 .claude/hooks/nvd-rules-review-due.sh
 .local/state/nvd-rules-review
+# The komorebi bar's config (yasb is the bar; nothing started komorebi-bar).
+.config/komorebi/komorebi.bar.json

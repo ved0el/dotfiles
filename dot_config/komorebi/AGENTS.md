@@ -64,5 +64,3 @@ commit (`git log -S`).
 - **`applications.json` is NOT tracked**: bootstrap part 1 runs `komorebic
   fetch-app-specific-configuration` (`fetch-asc` by hand to refresh). Own rules go in
   `komorebi.json` — the next fetch overwrites `applications.json`. Grep it before adding a rule.
-- **Seelen UI**: keep its window manager OFF (`@seelen/window-manager: enabled:false`) or the two
-  WMs fight.
