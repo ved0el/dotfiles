@@ -5,6 +5,7 @@
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
     "AGENTMEMORY_URL": "http://localhost:{{ includeTemplate "agentmemory-port" . }}"
   },
+  "model": "sonnet",
   "deniedMcpServers": [
     { "serverName": "claude.ai Microsoft 365" }
   ],

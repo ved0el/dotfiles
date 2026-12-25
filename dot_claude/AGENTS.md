@@ -81,14 +81,10 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   Union merge: remove a dropped entry from the live file by hand too (or add it to `$retired`).
   Test what rtk auto-allows: `printf '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | rtk hook claude`
   (`"permissionDecision":"allow"` = runs unchecked).
-- **Model and effort defaults**: no `model` key, so the account's default model runs; a `/model`
-  pick lasts until the next apply, which unsets it (`model: "default"` is refused: every request
-  fails). A session opened from a shell starts at effort `max`: the `claude` function in both shells
-  adds `--effort max` (`dot_config/zsh/conf.d/70-aliases.zsh`, the pwsh profile). Settings can't
-  do it (`effortLevel` and `modelSettings` don't take `max`), and `CLAUDE_CODE_EFFORT_LEVEL` is
-  retired: it outranks the effort a skill or agent names, so it forced every agent and model to
-  `max`. Agents now take their skill's or definition's effort; one with none, on the session's own
-  model, runs at the session's level. `/effort` still changes the session.
+- **Model and effort defaults**: the template sets `model: "sonnet"`; every apply restores it, so a
+  `/model` pick lasts until then. Effort is not managed: `/effort` saves it per model in the live
+  `modelSettings`, which an apply keeps. `CLAUDE_CODE_EFFORT_LEVEL` is retired (each apply unsets
+  it): it outranks `/effort`, `--effort` and the effort a skill or agent names.
 - **Themes**: `dot_claude/themes/` -> `~/.claude/themes/`, picked with `/theme` (stored as
   `custom:<file name>` in the live `theme` key). `catppuccin-mocha.json` is Catppuccin Mocha with
   each color raised to 4.5:1 (borders 3:1) on `surface0` where the palette falls short.

@@ -89,7 +89,7 @@ chezmoi re-add ~/.zshrc      # capture a $HOME edit (not for .tmpl / modify_ tar
 chezmoi cd                   # open the source repo to commit/push
 ```
 
-Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `...` / `....`, `lsal` (`ls -al`), `mkcd`, `reload`, `path`, `e` (editor), git `g` `gs` `gl` `gp` `gsw` `glg`, `cat` → bat without line numbers (plain text when piped), `top` → btm, `claude` (an interactive session starts at effort max), `clc` / `clr` (claude --continue / --resume), `bp` (browser profile, below) — same on zsh and pwsh (+ `which` on pwsh).
+Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `...` / `....`, `lsal` (`ls -al`), `mkcd`, `reload`, `path`, `e` (editor), git `g` `gs` `gl` `gp` `gsw` `glg`, `cat` → bat without line numbers (plain text when piped), `top` → btm, `clc` / `clr` (claude --continue / --resume), `bp` (browser profile, below) — same on zsh and pwsh (+ `which` on pwsh).
 
 - **Usage guard:** at 90% of the 5-hour or the weekly plan limit, Claude is stopped before it starts
   new subagents or workflows and asks you whether to continue; if not, it saves a resume note first.
@@ -101,10 +101,9 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   chezmoi ignores, so it survives `apply`.
 - **Claude settings:** `~/.claude/settings.json` is merged with the tracked keys, so changes
   made in Claude Code survive `apply`. Copy a change into
-  `.chezmoitemplates/claude-settings.json` to share it. Two defaults are kept on purpose: the
-  account's default model (an apply takes out a `/model` pick) and effort `max` for a session you
-  open (the shells' `claude` adds `--effort max`; `/effort` or `claude --effort high` picks another).
-  Agents keep the effort their skill names. The claude.ai connectors (Gmail, Drive, Docs, …) are
+  `.chezmoitemplates/claude-settings.json` to share it. The default model is Sonnet: a
+  `/model` pick lasts until the next apply. Effort is not managed: `/effort` sets it per model on
+  each machine. The claude.ai connectors (Gmail, Drive, Docs, …) are
   off; a session that needs them starts with
   `claude --settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'` (a project's own settings
   can't turn them back on).
