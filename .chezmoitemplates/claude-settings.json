@@ -344,7 +344,6 @@
     "commit": "",
     "pr": ""
   },
-  "advisorModel": "fable",
   "remoteControlAtStartup": false,
   "awaySummaryEnabled": false,
   "pluginConfigs": {
