@@ -137,11 +137,6 @@
   ],
   "ignore_rules": [
     {
-      "kind": "Title",
-      "id": "Counter-Strike 2",
-      "matching_strategy": "Equals"
-    },
-    {
       "kind": "Exe",
       "id": "bash.exe",
       "matching_strategy": "Equals"
@@ -174,16 +169,6 @@
     {
       "kind": "Exe",
       "id": "Palworld-Win64-Shipping.exe",
-      "matching_strategy": "Equals"
-    },
-    {
-      "kind": "Exe",
-      "id": "DeltaForceClient-Win64-Shipping.exe",
-      "matching_strategy": "Equals"
-    },
-    {
-      "kind": "Exe",
-      "id": "DeltaForceClient.exe",
       "matching_strategy": "Equals"
     }
   ]
