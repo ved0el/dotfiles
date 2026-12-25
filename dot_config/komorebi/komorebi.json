@@ -75,6 +75,11 @@
       "kind": "Exe",
       "id": "Zalo.exe",
       "matching_strategy": "Equals"
+    },
+    {
+      "kind": "Exe",
+      "id": "aeri.exe",
+      "matching_strategy": "Equals"
     }
   ],
   "tray_and_multi_window_applications": [
@@ -115,6 +120,11 @@
     {
       "kind": "Exe",
       "id": "gopeed.exe",
+      "matching_strategy": "Equals"
+    },
+    {
+      "kind": "Exe",
+      "id": "Flow.Launcher.exe",
       "matching_strategy": "Equals"
     },
     [
