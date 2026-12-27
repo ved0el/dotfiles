@@ -13,6 +13,9 @@ commit (`git log -S`).
   after a reboot, 2026-10-05). It works because scoop's shims are on the User PATH (`komorebic start`
   does `Start-Process komorebi.exe`); the July 2026 logon task + `autostart.ps1` launcher (both removed) predate
   that. The bootstrap unregisters the old `komorebi` task so the two can't race.
+  - **Logon entries point at scoop's shims**, never `apps\<app>\<version>`: `enable-autostart` of both
+    komorebic and yasbc writes the versioned exe, which keeps starting after an update. The bootstrap
+    retargets `komorebi.lnk` and writes yasb's `YASB` Run value itself.
   - **NEVER wrap a logon launcher in `conhost.exe --headless`** — it fails at LOGON with
     `0x80070003` while working on demand. Applies to EVERY logon task (agentmemory, clauth-daemon, git-orphans,
     the ssh_server profile's hc-server / autologon-lock): they run PowerShell `-WindowStyle Hidden` (a brief

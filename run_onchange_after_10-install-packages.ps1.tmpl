@@ -450,7 +450,13 @@ if (Get-Command komorebic -ErrorAction SilentlyContinue) {
   # tracked — the tracked copy only ever went stale. Writes $KOMOREBI_CONFIG_HOME/applications.json.
   Invoke-Step 'komorebi app rules' { komorebic fetch-app-specific-configuration | Out-Null } 'run: komorebic fetch-asc'
 {{- if .tiling_autostart }}
-  Invoke-Step 'komorebi autostart' { komorebic enable-autostart --whkd -c (Join-Path $XdgConfig 'komorebi\komorebi.json') | Out-Null }
+  Invoke-Step 'komorebi autostart' {
+    komorebic enable-autostart --whkd -c (Join-Path $XdgConfig 'komorebi\komorebi.json') | Out-Null
+    # komorebic writes its own versioned exe (no_junction): an update would leave the old one starting.
+    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'komorebi.lnk'))
+    $lnk.TargetPath = (Get-Command komorebic-no-console -ErrorAction Stop).Source
+    $lnk.Save()
+  }
 {{- else }}
   # tiling_autostart = false (per machine): yasb only; its komorebi widgets stay empty.
   Invoke-Step 'komorebi autostart off' { komorebic disable-autostart | Out-Null }
@@ -458,9 +464,12 @@ if (Get-Command komorebic -ErrorAction SilentlyContinue) {
   # Drop the legacy logon task so it can't race the shortcut.
   Unregister-ScheduledTask -TaskName 'komorebi' -Confirm:$false -ErrorAction SilentlyContinue
 }
-# yasb's own autostart (its bar otherwise needs a manual `yasbc start` after every reboot).
-if (Get-Command yasbc -ErrorAction SilentlyContinue) {
-  Invoke-Step 'yasb autostart' { yasbc enable-autostart | Out-Null } 'run: yasbc enable-autostart'
+# yasb autostart (its bar otherwise needs a manual `yasbc start` after every reboot): the scoop shim,
+# not `yasbc enable-autostart`, which writes the versioned exe (no_junction) and so starts an old one.
+if (Get-Command yasb -ErrorAction SilentlyContinue) {
+  Invoke-Step 'yasb autostart' {
+    Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' YASB "`"$((Get-Command yasb).Source)`"" -ErrorAction Stop
+  }
 }
 {{ end -}}
 
