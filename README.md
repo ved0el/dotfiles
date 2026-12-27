@@ -133,11 +133,12 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   the TypeScript language server and, with `dev_runtimes`, session-report. superpowers and impeccable
   are installed but off at user level (`enabledPlugins` `false`). A project that wants one turns it
   on in its own settings: `claude plugin enable <id> --scope project` run in that project.
+- The bootstrap installs [Humanizer](https://github.com/blader/humanizer#claude-code) on every
+  machine through the author's Claude Code marketplace. Use `/humanizer:humanizer` to edit prose.
 - **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
   Update by hand inside Claude: `claude plugin marketplace update`, then `claude plugin update <id>`.
-- With `dev_runtimes`, the bootstrap installs [Archify](https://github.com/tt-a1i/archify) and
-  [Humanizer](https://github.com/blader/humanizer) for Claude Code if they're missing. Use
-  `/humanizer` to edit prose. Run `npx -y skills update -g -y` to update all global skills.
+- With `dev_runtimes`, the bootstrap also installs [Archify](https://github.com/tt-a1i/archify)
+  if it's missing. Run `npx -y skills update -g -y` to update all global standalone skills.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: how sessions hand work
   over (a session never writes into a folder another live session owns; with none there it starts one) and pick a model (every
   request is rated; the main session runs on Opus, on Fable only for architecture or a hard bug, and gives each subagent its

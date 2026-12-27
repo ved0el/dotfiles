@@ -303,6 +303,7 @@
     "session-report@claude-plugins-official": true,
 {{- end }}
     "impeccable@impeccable": false,
+    "humanizer@humanizer": true,
     "ponytail@ponytail": true,
     "frontend-design@claude-plugins-official": true,
     "superpowers@claude-plugins-official": false,
@@ -316,6 +317,13 @@
         "source": "github",
         "repo": "anthropics/claude-plugins-official"
       }
+    },
+    "humanizer": {
+      "source": {
+        "source": "github",
+        "repo": "blader/humanizer"
+      },
+      "autoUpdate": false
     },
     "ponytail": {
       "source": {

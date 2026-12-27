@@ -55,8 +55,8 @@ if command -v claude >/dev/null 2>&1; then
 {{- end }}
 fi
 
-# Standalone agent skills via the `skills` CLI. Declared as `repo:skillspec:anchor`:
-#   repo      — owner/repo, optionally followed by the skill's directory in the repo.
+# Agent skills from repos with no plugin marketplace — `skills` CLI, the official method in their
+# READMEs. Declared as `repo:skillspec:anchor`:
 #   skillspec — the `--skill` value. A name (repo basename is NOT always it: vercel-labs/skills
 #               ships `find-skills`), or `*` for "every skill this repo ships", which keeps up
 #               with upstream on its own (mattpocock/skills went 38 -> 37 names in three days,
@@ -75,7 +75,7 @@ fi
 # which this bootstrap never takes). npx comes from mise's node, so skills belong to the
 # `dev_runtimes` profile; try PATH, then mise, then warn.
 {{ if .dev_runtimes -}}
-for _entry in tt-a1i/archify:archify:archify blader/humanizer/skills/humanizer:humanizer:humanizer; do
+for _entry in tt-a1i/archify:archify:archify; do
   _repo="${_entry%%:*}"; _rest="${_entry#*:}"; _spec="${_rest%:*}"; _anchor="${_rest##*:}"
   if [ -e "$HOME/.claude/skills/$_anchor" ]; then continue; fi
   { command -v npx >/dev/null 2>&1 && \

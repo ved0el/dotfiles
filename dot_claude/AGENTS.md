@@ -141,6 +141,9 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   turn the plugin on at user level and the next apply would turn it off again. A plugin no box needs at user
   level (`claude-security`, `microsoft-docs`, `code-modernization`, `plugin-dev`) is installed in the project
   that wants it: `claude plugin install <id>@claude-plugins-official --scope project`.
+- **Humanizer** uses the author's `blader/humanizer` marketplace and `humanizer@humanizer` plugin
+  on every box. It doesn't need Node. Once the plugin is installed, remove any standalone copy
+  for Claude with `npx -y skills remove humanizer --agent claude-code -g -y`.
 - **Matt Pocock's skills = `mattpocock-skills@claude-plugins-official`**, all on, every box (markdown only).
   Its skills are namespaced (`/mattpocock-skills:tdd`), so none takes a built-in name: the old `npx skills`
   copy's bare `code-review` hid Claude Code's own `/code-review`. Keep or drop the set whole: its flows call
@@ -203,10 +206,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 ## Skills
 - Overlapping skills: keep the standard/official one (no `document-skills`; the claude.ai-synced
   `anthropic-skills:*` cover it).
-- Standalone skills are `repo:skillspec:anchor` triples in both part 2 scripts. A repo that gains
-  a plugin in Anthropic's marketplace moves there.
-  - `repo` = `tt-a1i/archify` or `blader/humanizer/skills/humanizer`. Use Humanizer's subdirectory
-    because installing the repo root copies both the root and nested `SKILL.md` into the same skill.
+- Repos with no marketplace are `repo:skillspec:anchor` triples in part 2:
+  `tt-a1i/archify:archify:archify`. A repo that gains a plugin in Anthropic's marketplace moves there.
   - `skillspec` = the `--skill` value (`*` tracks upstream; pinned names rot).
   - `anchor` = the `~/.claude/skills/<dir>` whose presence means "done"; `rm -rf` it to reinstall.
 - `npx -y skills add <repo> --skill <spec> --agent claude-code -g -y --copy` — every flag is
