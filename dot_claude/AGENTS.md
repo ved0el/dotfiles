@@ -203,8 +203,10 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 ## Skills
 - Overlapping skills: keep the standard/official one (no `document-skills`; the claude.ai-synced
   `anthropic-skills:*` cover it).
-- Repos with no marketplace are `repo:skillspec:anchor` triples in part 2:
-  `tt-a1i/archify:archify:archify`. A repo that gains a plugin in Anthropic's marketplace moves there.
+- Standalone skills are `repo:skillspec:anchor` triples in both part 2 scripts. A repo that gains
+  a plugin in Anthropic's marketplace moves there.
+  - `repo` = `tt-a1i/archify` or `blader/humanizer/skills/humanizer`. Use Humanizer's subdirectory
+    because installing the repo root copies both the root and nested `SKILL.md` into the same skill.
   - `skillspec` = the `--skill` value (`*` tracks upstream; pinned names rot).
   - `anchor` = the `~/.claude/skills/<dir>` whose presence means "done"; `rm -rf` it to reinstall.
 - `npx -y skills add <repo> --skill <spec> --agent claude-code -g -y --copy` — every flag is
@@ -215,8 +217,8 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `~/.claude/skills/` is not chezmoi-managed.
 - No `skillOverrides` in the template: a skill set is judged by what it does and kept or dropped
   whole, not by how often it was used (its skills call each other), and the setting does not reach
-  plugin skills. A repo whose skills are not wanted is dropped (humanizer, find-skills, taste-skill;
-  a box that still has them runs `skills remove -g` by hand).
+  plugin skills. A box that still has the retired find-skills or taste-skill runs
+  `skills remove -g` by hand.
 - Update skills by hand: `npx -y skills update -g -y`. Remove a skill with `skills remove -g`, never `rm`
   — the lock (`~/.agents/.skill-lock.json`) would make `update` restore it.
 

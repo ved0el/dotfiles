@@ -86,8 +86,8 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
 {{- end }}
 }
 
-# Agent skills from repos with no plugin marketplace — `skills` CLI, the official method in their
-# READMEs. Declared as `repo:skillspec:anchor`:
+# Standalone agent skills via the `skills` CLI. Declared as `repo:skillspec:anchor`:
+#   repo      - owner/repo, optionally followed by the skill's directory in the repo.
 #   skillspec - the `--skill` value. A name (repo basename is NOT always it: vercel-labs/skills
 #               ships `find-skills`), or `*` for "every skill this repo ships", which keeps up
 #               with upstream on its own (mattpocock/skills went 38 -> 37 names in three days,
@@ -105,7 +105,7 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
 # which this bootstrap never takes). npx is mise's node, so skills belong to the `dev_runtimes` profile
 # (hence `mise exec`, same as rtk above).
 {{ if .dev_runtimes -}}
-foreach ($entry in 'tt-a1i/archify:archify:archify') {
+foreach ($entry in 'tt-a1i/archify:archify:archify', 'blader/humanizer/skills/humanizer:humanizer:humanizer') {
   $repo, $spec, $anchor = $entry.Split(':')
   if (Test-Path (Join-Path $HOME ".claude\skills\$anchor")) { continue }
   Invoke-Step "skills $repo" { mise --cd $HOME exec -- npx -y skills add $repo --skill $spec --agent claude-code -g -y --copy }

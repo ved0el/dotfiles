@@ -32,7 +32,8 @@ Render one template: `chezmoi execute-template < <source-file>`.
   `.ps1.tmpl` for scoop), run in name order after files apply, each re-running only when ITS
   rendered content changes:
   - `10-install-packages` — OS packages, mise, zsh plugins, git wiring, tiling, pwsh profile.
-  - `20-install-claude` — Claude Code, marketplaces/plugins/skills, rtk hook, codegraph MCP.
+  - `20-install-claude` — Claude Code, marketplaces/plugins, standalone skills (`dev_runtimes`,
+    see `dot_claude/AGENTS.md`), rtk hook, codegraph MCP.
   - Separate processes: part 2 re-adds `~/.local/bin` (+ scoop shims, `XDG_CONFIG_HOME` on
     Windows) to its own env.
   - `.chezmoiignore` ships one set per OS (`*-install-*.ps1` ignored on Unix, `.sh` on Windows);
