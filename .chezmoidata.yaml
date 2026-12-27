@@ -3,6 +3,18 @@
 # OVERRIDES these defaults. Per-machine overrides live in ~/.config/chezmoi/chezmoi.toml.
 cli_tools: true        # CLI tools via mise
 dev_runtimes: false    # language runtimes via mise, Claude dev extras
+skill_agents: [claude-code]  # global targets for standalone skills, chosen at init
+# npx skills agent IDs and global directories relative to HOME. Several agents read the same copy.
+skillAgentDirs:
+  claude-code: .claude/skills
+  codex: .agents/skills
+  antigravity-cli: .agents/skills
+  grok: .agents/skills
+  antigravity: .gemini/config/skills
+  cursor: .agents/skills
+  gemini-cli: .agents/skills
+  github-copilot: .agents/skills
+  opencode: .agents/skills
 scoop_dir: ""          # Windows: SCOOP root (prompted; "" = bootstrap default ~/.local/share/scoop)
 mise_data_dir: ""      # Windows: MISE_DATA_DIR (prompted; "" = bootstrap default ~/.local/share/mise)
 ssh_server: false      # Linux/Windows SSH server: herdr-core (hc) at boot; Linux: + Tailscale, and without gui_apps + Ovis server; Windows: scoop no_junction

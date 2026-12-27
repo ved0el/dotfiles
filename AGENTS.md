@@ -59,7 +59,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
 
 ## Profiles & OS
-- Profile keys `cli_tools`, `dev_runtimes`, `tiling` (macOS + Windows; Windows sub-key `tiling_autostart`, default true,
+- Profile keys `cli_tools`, `dev_runtimes` (with `skill_agents` for standalone skills), `tiling` (macOS + Windows; Windows sub-key `tiling_autostart`, default true,
   false = komorebi/whkd don't autostart, yasb only), `gui_apps` — plus the
   `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; only it gets hc (herdr-core), started at boot; Linux also gets Tailscale (as with `gui_apps`) and, without `gui_apps`, the Ovis server; a `gui_apps` box starts the Ovis app at sign-in;
   Windows also pwsh's MSI at its fixed path and scoop `no_junction`. Nothing else comes back after a reboot but clauth's daemon (`cli_tools`, Tools -> clauth): the user runs `clc` / `clr`, and

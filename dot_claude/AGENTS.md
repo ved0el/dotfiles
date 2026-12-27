@@ -141,9 +141,6 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   turn the plugin on at user level and the next apply would turn it off again. A plugin no box needs at user
   level (`claude-security`, `microsoft-docs`, `code-modernization`, `plugin-dev`) is installed in the project
   that wants it: `claude plugin install <id>@claude-plugins-official --scope project`.
-- **Humanizer** uses the author's `blader/humanizer` marketplace and `humanizer@humanizer` plugin
-  on every box. It doesn't need Node. Once the plugin is installed, remove any standalone copy
-  for Claude with `npx -y skills remove humanizer --agent claude-code -g -y`.
 - **Matt Pocock's skills = `mattpocock-skills@claude-plugins-official`**, all on, every box (markdown only).
   Its skills are namespaced (`/mattpocock-skills:tdd`), so none takes a built-in name: the old `npx skills`
   copy's bare `code-review` hid Claude Code's own `/code-review`. Keep or drop the set whole: its flows call
@@ -206,16 +203,15 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
 ## Skills
 - Overlapping skills: keep the standard/official one (no `document-skills`; the claude.ai-synced
   `anthropic-skills:*` cover it).
-- Repos with no marketplace are `repo:skillspec:anchor` triples in part 2:
-  `tt-a1i/archify:archify:archify`. A repo that gains a plugin in Anthropic's marketplace moves there.
-  - `skillspec` = the `--skill` value (`*` tracks upstream; pinned names rot).
-  - `anchor` = the `~/.claude/skills/<dir>` whose presence means "done"; `rm -rf` it to reinstall.
-- `npx -y skills add <repo> --skill <spec> --agent claude-code -g -y --copy` — every flag is
-  load-bearing: two different prompts need `npx -y` and `-y`; **without `--agent claude-code`
-  Claude never sees the skill**; `--copy` because Windows symlinks need elevation.
-- npx is mise's node, so skills are part of the **`dev_runtimes` profile** (template-gated in both
-  part 2s); on Unix the step tries PATH → `mise exec` → warn, on Windows a failure fails part 2.
-  `~/.claude/skills/` is not chezmoi-managed.
+- Part 2 installs `tt-a1i/archify` and `blader/humanizer` as standalone skills for the agents
+  chosen at init (`dev_runtimes`, mise's Node). Keep Humanizer out of Claude's plugin list to avoid
+  loading it twice. Use the upstream repo root for `npx skills add`.
+- `skillAgentDirs` in `.chezmoidata.yaml` maps the menu's CLI IDs to global skill directories.
+  Both scripts pass only selected agents missing `<dir>/<skill>/SKILL.md`. Several agents read
+  the same directory. Changing the selection never removes or updates a skill.
+- `npx -y skills add <repo> --skill <name> --agent <ids...> -g -y --copy` keeps apply unattended.
+  The two confirmations belong to npx and skills. Explicit IDs prevent the calling agent from
+  choosing the targets. Copies work on Windows without elevated symlink privileges.
 - No `skillOverrides` in the template: a skill set is judged by what it does and kept or dropped
   whole, not by how often it was used (its skills call each other), and the setting does not reach
   plugin skills. A box that still has the retired find-skills or taste-skill runs

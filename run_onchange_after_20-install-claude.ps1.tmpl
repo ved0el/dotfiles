@@ -86,29 +86,19 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
 {{- end }}
 }
 
-# Agent skills from repos with no plugin marketplace — `skills` CLI, the official method in their
-# READMEs. Declared as `repo:skillspec:anchor`:
-#   skillspec - the `--skill` value. A name (repo basename is NOT always it: vercel-labs/skills
-#               ships `find-skills`), or `*` for "every skill this repo ships", which keeps up
-#               with upstream on its own (mattpocock/skills went 38 -> 37 names in three days,
-#               taste-skill 10 -> 13; a pinned name list would rot and fail on removed names).
-#   anchor    - the skill dir whose presence means "this repo is already done here". Exact for a
-#               single-skill entry; a representative one for a `*` entry, since knowing the full
-#               set of a `*` repo needs the network we are trying to avoid. Delete
-#               ~/.claude/skills/<anchor> to force a reinstall.
-# INSTALL ONLY WHAT'S MISSING - the CLI lands skills in the UNMANAGED ~/.claude/skills/<name>, so
-# `apply` never fights them and that dir is the check. Updating them is the user's
-# (`npx -y skills update -g -y`). Flags are load-bearing for a non-interactive run: `npx -y`
-# skips npx's own prompt, the trailing `-y` the CLI's confirmation, `--agent claude-code` the
-# agent picker (WITHOUT it the skill installs for codex/gemini/copilot only and Claude never sees
-# it), `--skill` pins the selection, `--copy` avoids symlinks (they need elevation on Windows,
-# which this bootstrap never takes). npx is mise's node, so skills belong to the `dev_runtimes` profile
-# (hence `mise exec`, same as rtk above).
+# Global standalone skills. Pass only the selected agents missing this skill to npx.
+# The CLI otherwise guesses from the calling agent. Several agent IDs share ~/.agents/skills.
 {{ if .dev_runtimes -}}
-foreach ($entry in 'tt-a1i/archify:archify:archify') {
-  $repo, $spec, $anchor = $entry.Split(':')
-  if (Test-Path (Join-Path $HOME ".claude\skills\$anchor")) { continue }
-  Invoke-Step "skills $repo" { mise --cd $HOME exec -- npx -y skills add $repo --skill $spec --agent claude-code -g -y --copy }
+foreach ($entry in 'tt-a1i/archify:archify', 'blader/humanizer:humanizer') {
+  $repo, $skill = $entry.Split(':')
+  $missing = @()
+{{- range $agent, $dir := .skillAgentDirs }}
+{{- if has $agent $.skill_agents }}
+  if (-not (Test-Path -LiteralPath (Join-Path $HOME "{{ $dir }}/$skill/SKILL.md") -PathType Leaf)) { $missing += '{{ $agent }}' }
+{{- end }}
+{{- end }}
+  if ($missing.Count -eq 0) { continue }
+  Invoke-Step "skills $repo" { mise --cd $HOME exec -- npx -y skills add $repo --skill $skill --agent @missing -g -y --copy }
 }
 
 {{ if index $settings.enabledPlugins "agentmemory@agentmemory" -}}

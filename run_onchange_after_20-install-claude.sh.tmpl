@@ -55,35 +55,25 @@ if command -v claude >/dev/null 2>&1; then
 {{- end }}
 fi
 
-# Agent skills from repos with no plugin marketplace — `skills` CLI, the official method in their
-# READMEs. Declared as `repo:skillspec:anchor`:
-#   skillspec — the `--skill` value. A name (repo basename is NOT always it: vercel-labs/skills
-#               ships `find-skills`), or `*` for "every skill this repo ships", which keeps up
-#               with upstream on its own (mattpocock/skills went 38 -> 37 names in three days,
-#               taste-skill 10 -> 13; a pinned name list would rot and fail on removed names).
-#   anchor    — the skill dir whose presence means "this repo is already done here". Exact for a
-#               single-skill entry; a representative one for a `*` entry, since knowing the full
-#               set of a `*` repo needs the network we are trying to avoid. Delete
-#               ~/.claude/skills/<anchor> to force a reinstall.
-# INSTALL ONLY WHAT'S MISSING — the CLI lands skills in ~/.claude/skills/<name>, which chezmoi
-# does NOT manage, so `apply` never fights them and that dir is the check. Updating them is the
-# user's (`npx -y skills update -g -y`). Every flag is load-bearing for
-# a non-interactive run: `npx -y` skips npx's own "install skills?" prompt on a cold cache, the
-# trailing `-y` skips the CLI's confirmation, `--agent claude-code` stops it asking which agent
-# (WITHOUT it the skill installs for codex/gemini/copilot only and Claude never sees it),
-# `--skill` pins the selection, and `--copy` avoids symlinks (Windows symlinks need elevation,
-# which this bootstrap never takes). npx comes from mise's node, so skills belong to the
-# `dev_runtimes` profile; try PATH, then mise, then warn.
+# Global standalone skills. Pass only the selected agents missing this skill to npx.
+# The CLI otherwise guesses from the calling agent. Several agent IDs share ~/.agents/skills.
 {{ if .dev_runtimes -}}
-for _entry in tt-a1i/archify:archify:archify; do
-  _repo="${_entry%%:*}"; _rest="${_entry#*:}"; _spec="${_rest%:*}"; _anchor="${_rest##*:}"
-  if [ -e "$HOME/.claude/skills/$_anchor" ]; then continue; fi
+for _entry in tt-a1i/archify:archify blader/humanizer:humanizer; do
+  _repo="${_entry%:*}"; _skill="${_entry#*:}"
+  set --
+{{- range $agent, $dir := .skillAgentDirs }}
+{{- if has $agent $.skill_agents }}
+  [ -f "$HOME/{{ $dir }}/$_skill/SKILL.md" ] || set -- "$@" '{{ $agent }}'
+{{- end }}
+{{- end }}
+  [ "$#" -gt 0 ] || continue
   { command -v npx >/dev/null 2>&1 && \
-    npx -y skills add "$_repo" --skill "$_spec" --agent claude-code -g -y --copy; } || \
-    mise --cd "$HOME" exec -- npx -y skills add "$_repo" --skill "$_spec" --agent claude-code -g -y --copy || \
+    npx -y skills add "$_repo" --skill "$_skill" --agent "$@" -g -y --copy; } || \
+    mise --cd "$HOME" exec -- npx -y skills add "$_repo" --skill "$_skill" --agent "$@" -g -y --copy || \
     fail "[skills] $_repo failed (needs node/npx from the dev_runtimes profile)"
 done
-unset _entry _repo _rest _spec _anchor
+set --
+unset _entry _repo _skill
 
 {{ if index $settings.enabledPlugins "agentmemory@agentmemory" -}}
 # agentmemory's server (the agentmemory plugin's hooks + MCP talk to it; mise tool in develop.toml.tmpl)

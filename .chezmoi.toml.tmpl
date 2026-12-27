@@ -13,6 +13,11 @@
 {{- end -}}
 {{- $cli_tools    := promptBoolOnce $cfg "cli_tools"    "Install CLI tools via mise (ex: bat, fd, ripgrep, etc)" true -}}
 {{- $dev_runtimes := promptBoolOnce $cfg "dev_runtimes" "Install language runtimes via mise and Claude dev extras (ex: nodejs, golang, python, etc)" false -}}
+{{- $skill_agents := list "claude-code" -}}
+{{- if $dev_runtimes -}}
+{{-   $choices := (include ".chezmoidata.yaml" | fromYaml).skillAgentDirs | keys | sortAlpha -}}
+{{-   $skill_agents = promptMultichoiceOnce $cfg "skill_agents" "Agents for Humanizer and Archify" $choices $skill_agents -}}
+{{- end -}}
 {{- $gui_apps     := promptBoolOnce $cfg "gui_apps"     "Install essential GUI apps (ex: Tailscale, Brave)" false -}}
 {{- $tiling := false -}}
 {{- $tiling_autostart := true -}}
@@ -49,6 +54,9 @@
 [data]
     cli_tools            = {{ $cli_tools }}  # CLI tools via mise
     dev_runtimes         = {{ $dev_runtimes }}  # language runtimes via mise, Claude dev extras
+{{- if $dev_runtimes }}
+    skill_agents         = {{ $skill_agents | toToml }}  # npx skills agent IDs
+{{- end }}
     gui_apps             = {{ $gui_apps }}  # essential GUI apps
     tiling               = {{ $tiling }}  # tiling window manager and its bar
     tiling_autostart     = {{ $tiling_autostart }}  # Windows: tiling starts at login (false = bar only)

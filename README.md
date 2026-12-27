@@ -66,7 +66,7 @@ existing scoop/mise elsewhere is kept, not moved.
 |---|---|---|
 | base | always | zsh + powerlevel10k + sheldon (Unix) or PowerShell + starship (Windows), mise, Claude Code + plugins |
 | **cli_tools** | on | CLI tools via mise (bat, eza, fd, ripgrep, fzf, micro, rtk, codegraph, agent-browser, agent-desktop, clauth, vivid, …), delta and the global hooks for git; clauth's daemon starts at login and again when it exits |
-| **dev_runtimes** | off | language runtimes via mise (`conf.d/develop.toml.tmpl`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude's `session-report` plugin + Claude agent skills + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
+| **dev_runtimes** | off | language runtimes via mise (`conf.d/develop.toml.tmpl`: node, python, go, bun, pnpm, uv; Cloudflare's `cf` by hand: `pnpm add -g cf`) + the TypeScript language server for Claude's `typescript-lsp` plugin + Claude's `session-report` plugin + Humanizer and Archify for the agents you choose + agentmemory (Claude memory plugin + its server, started at login on a port of its own per account, so several users can share a machine, only while the plugin is enabled in the template; need node) · Windows: scoop `make` (Linux: apt) |
 | **gui_apps** | off | essential GUI apps (`.chezmoidata.yaml` `appList`, essentials only — the rest by hand) · Windows: winget (Tailscale, Brave, Zen, Flow Launcher, Everything — its file-name search, ShareX, Windhawk) + the Ovis app (its installer) · macOS: brew casks (Tailscale, Brave, Zen) + the Ovis app (its .dmg) · Linux: vendor repos (Tailscale, Brave Origin) + the Ovis app (its .deb) + JetBrainsMono Nerd Font |
 | **tiling** | off (not Linux) | macOS: yabai + skhd · Windows: komorebi + whkd + yasb |
 | **ssh_server** | off (Linux + Windows) | this box is an SSH server. Windows: scoop `no_junction` (+ a one-time `scoop reset *`) so scoop's shims work in an sshd session (it won't follow scoop's `current` junctions). Linux: Tailscale (its official script, as with `gui_apps`; you join it, see Ovis below) with your user as its operator, so Ovis can publish itself with `tailscale serve`. Both OSes (with `cli_tools`): herdr-core (`hc`, its official installer; only an SSH server gets it, an Ovis app carries its own) and `hc server start` at boot (what `hc ls`/`hc attach` connect to) — Linux: systemd user unit + linger, plus, without `gui_apps`, the Ovis server (its installer, on that herdr-core's `default` session; user unit `ovis.service`) for the Ovis apps to connect to · Windows: logon task (needs autologon; the console is locked right after it). With `gui_apps` the Ovis app starts at sign-in instead (Windows: a Startup shortcut; Linux: XDG autostart). After a reboot no session comes back by itself: open a terminal and run `clc` / `clr` (Remote Control reconnects by itself for a conversation that had it on). The herdr TUI and `claude remote-control` are retired and the bootstrap does not clean up after them: a box that still has their tasks or units, or herdr's Claude hook, removes them by hand (`AGENTS.md` -> Windows); so does a box with the Ovis herdr plugin (`herdr plugin uninstall devswha.ovis`), or the Ovis installer stops. A box that wants the herdr TUI adds it to its own mise config (`mise use -g herdr`) and installs its Claude hook itself (`herdr integration install claude`) |
@@ -133,12 +133,14 @@ Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `
   the TypeScript language server and, with `dev_runtimes`, session-report. superpowers and impeccable
   are installed but off at user level (`enabledPlugins` `false`). A project that wants one turns it
   on in its own settings: `claude plugin enable <id> --scope project` run in that project.
-- The bootstrap installs [Humanizer](https://github.com/blader/humanizer#claude-code) on every
-  machine through the author's Claude Code marketplace. Use `/humanizer:humanizer` to edit prose.
 - **Plugin updates:** third-party marketplaces don't auto-update, so no plugin code changes unseen.
   Update by hand inside Claude: `claude plugin marketplace update`, then `claude plugin update <id>`.
-- With `dev_runtimes`, the bootstrap also installs [Archify](https://github.com/tt-a1i/archify)
-  if it's missing. Run `npx -y skills update -g -y` to update all global standalone skills.
+- With `dev_runtimes`, choose which agents get [Humanizer](https://github.com/blader/humanizer)
+  and [Archify](https://github.com/tt-a1i/archify) during `chezmoi init`. The default is Claude Code.
+  `npx skills` installs only missing skills. Codex, Antigravity CLI (`agy`) and Grok Build share
+  `~/.agents/skills`, so selecting one makes the skills visible to all three.
+  Change `skill_agents` in `chezmoi.toml` or run `chezmoi init --prompt`, then `chezmoi apply`.
+  Deselecting an agent keeps its existing skills. Update with `npx -y skills update -g -y`.
 - **Working rules:** `~/.claude/CLAUDE.md` holds the rules for every project: how sessions hand work
   over (a session never writes into a folder another live session owns; with none there it starts one) and pick a model (every
   request is rated; the main session runs on Opus, on Fable only for architecture or a hard bug, and gives each subagent its
