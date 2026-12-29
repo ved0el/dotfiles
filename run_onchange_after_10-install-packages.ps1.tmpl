@@ -85,8 +85,8 @@ $env:XDG_CONFIG_HOME = $XdgConfig
 # Window-manager config homes — point komorebi/whkd/yasb at ~/.config/<tool>. These
 # MUST be persisted (User scope): the WM apps launch at startup, outside any shell
 # profile. komorebi defaults to ~/komorebi.json and whkd to ~/.config/whkdrc, so without
-# these the chezmoi-managed configs under ~/.config/<tool> are not read.
-foreach ($wm in 'komorebi','whkd','yasb') {
+# these the chezmoi-managed configs under ~/.config/<tool> are not read. yazi (%APPDATA%) likewise.
+foreach ($wm in 'komorebi','whkd','yasb','yazi') {
   $home_ = Join-Path $XdgConfig $wm
   $var = $wm.ToUpper() + '_CONFIG_HOME'
   [Environment]::SetEnvironmentVariable($var, $home_, 'User')

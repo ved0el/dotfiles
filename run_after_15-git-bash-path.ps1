@@ -29,6 +29,10 @@ if ($gitBash -and (Test-Path $gitBash) -and (-not $curBash -or ($curBash -like "
   Write-Host "[git-bash] CLAUDE_CODE_GIT_BASH_PATH -> $gitBash (restart Claude Code)"
 }
 
+# yazi detects file types with `file`, which Windows lacks: use git's, at its current versioned path.
+$fileExe = if ($gitPrefix) { Join-Path $gitPrefix 'usr\bin\file.exe' }
+if ($fileExe -and (Test-Path $fileExe)) { [Environment]::SetEnvironmentVariable('YAZI_FILE_ONE', $fileExe, 'User') }
+
 # git on PATH = the real git.exe (Git for Windows' git-core dir), not the shim -> cmd\git.exe launcher
 # -> git.exe chain: a caller that kills git on a timeout (Claude Code's probes, agentmemory, Ovis) can
 # hit the shim or the launcher while it is still creating the next process, which then waits suspended

@@ -22,7 +22,8 @@ Remove-Item env:MISE_CONFIG_DIR -ErrorAction Ignore
 # WM config homes (tiling profile): komorebi/whkd/yasb read ~/.config/<tool>. komorebi
 # defaults to ~/komorebi.json and whkd to ~/.config/whkdrc, so these are needed. The
 # bootstrap persists them (User scope) for startup launches; this covers the session.
-foreach ($wm in 'komorebi','whkd','yasb') {
+# yazi likewise (its Windows default is %APPDATA%\yazi).
+foreach ($wm in 'komorebi','whkd','yasb','yazi') {
   $var = $wm.ToUpper() + '_CONFIG_HOME'
   if (-not (Get-Item "env:$var" -ErrorAction SilentlyContinue)) {
     Set-Item "env:$var" (Join-Path $env:XDG_CONFIG_HOME $wm)
@@ -110,9 +111,8 @@ function bp([string]$Name) {
 }
 
 # ── Antigravity IDE (VS Code fork; its CLI ships as `antigravity-ide`, no short name) ──
-if (Get-Command antigravity-ide -ErrorAction SilentlyContinue) {
-  Set-Alias agide antigravity-ide
-}
+# Unguarded: a Get-Command miss scans the whole PATH (~20ms), an alias to a missing tool costs nothing.
+Set-Alias agide antigravity-ide
 
 # ── eza (ls replacement) ──────────────────────────────────────────────────────────
 if (Get-Command eza -ErrorAction SilentlyContinue) {
