@@ -40,11 +40,10 @@ commit (`git log -S`).
 - **Chromium extension popups are titled `_crx_<id>`**, owned by the browser exe. One rule —
   `floating_applications` / `Title` / `StartsWith` / `_crx_` — covers every extension; a rule on
   the extension's name never matches.
-- **Revit popups share the main window's class** (`HwndWrapper[...]`, WPF). One composite
-  `floating_applications` rule — `Exe` `Revit.exe` AND `Title` `DoesNotStartWith` `Autodesk Revit`
-  — floats every dialog/detached view and keeps the main window tiled. The main window is
-  shown BEFORE it gets its `Autodesk Revit` title, so `Revit.exe` must also be in
-  `object_name_change_applications` (re-evaluated on title change) or it is never managed.
+- **AutoCAD and Revit float whole, main window included** (`floating_applications` by `Exe`:
+  `acad.exe`, `Revit.exe`): their tests size the main window, and a tile overrides that size. No
+  `float_rule_placement` is set, so komorebi leaves a floated window's size alone. Revit's main window
+  is shown before it gets its title, so `Revit.exe` stays in `object_name_change_applications`.
 - **Gopeed and Flow Launcher float by `Exe`** (`gopeed.exe`, `Flow.Launcher.exe`), not by class:
   Gopeed's popups carry `FLUTTER_MULTI_WINDOW_WIN32_WINDOW` (any Flutter multi-window app), Flow
   Launcher's dialogs a per-window `HwndWrapper[Flow.Launcher;;<guid>]`. Tiled, each popup reflowed

@@ -127,18 +127,16 @@
       "id": "Flow.Launcher.exe",
       "matching_strategy": "Equals"
     },
-    [
-      {
-        "kind": "Exe",
-        "id": "Revit.exe",
-        "matching_strategy": "Equals"
-      },
-      {
-        "kind": "Title",
-        "id": "Autodesk Revit",
-        "matching_strategy": "DoesNotStartWith"
-      }
-    ]
+    {
+      "kind": "Exe",
+      "id": "acad.exe",
+      "matching_strategy": "Equals"
+    },
+    {
+      "kind": "Exe",
+      "id": "Revit.exe",
+      "matching_strategy": "Equals"
+    }
   ],
   "ignore_rules": [
     {
