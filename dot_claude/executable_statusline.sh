@@ -37,7 +37,10 @@ IFS=$sep read -r MODEL DIR AGENT WORKTREE EFFORT COST DUR_MS PCT_USED TRANSCRIPT
 	($now | floor), ($now | strflocaltime("%Y%m%d")),
 	(.session_id // "" | tostring | if test("^[A-Za-z0-9_-]{1,128}\\z") then . else "" end),
 	(.session_id // "" | tostring | gsub("[^A-Za-z0-9_-]"; "")), .rate_limits
-] | map(if . == null then "" else tostring end) | join("\u001f")' 2>/dev/null <<<"$input")
+] | map(if . == null then "" else tostring | gsub("[\u001f\r\n]"; "") end) | join("\u001f")' 2>/dev/null <<<"$input")
+# The gsub above: a folder or agent name holding the separator would shift every later field,
+# and its text would land in the ones used as numbers and file names.
+[[ $NOW =~ ^[1-9][0-9]{0,11}$ ]] || NOW=0 # it reaches $(( )), which evaluates what it is given
 PCT_USED=${PCT_USED%%.*}
 RL_JSON=${RL_JSON%$'\r'} # a jq built for Windows ends its lines in CRLF
 

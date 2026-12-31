@@ -81,6 +81,10 @@ def check(home, command):
     # A new response with the same figures still renews the snapshot.
     assert snapshot.stat().st_mtime > 1 and json.loads(snapshot.read_bytes()) == limits
     assert render(session_id="second") == changed and len(list(cache.iterdir())) == 2
+    # A folder name holding the field separator must not move its text into the next fields
+    # (here the agent's name; further on, the ones used as numbers and file names).
+    shifted = render(session_id="third", cwd=project.as_posix() + "\x1fagent\x1f" * 8)
+    assert "👤".encode() not in shifted and not list(home.rglob("*agent*"))
 
     shutil.rmtree(cache)
     cache.touch()  # even a privileged test user can't create a file under a regular file
