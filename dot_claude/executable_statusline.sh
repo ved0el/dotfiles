@@ -10,7 +10,7 @@
 # No statusline in an agent-team teammate (one pane per teammate would repeat the lead's
 # lines): Claude starts teammates with CLAUDE_CODE_SESSION_ATTENDED=0, the lead with 1.
 [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ] && exit 0
-input=$(cat)
+IFS= read -r -d '' input
 SETTINGS="$HOME/.claude/settings.json"
 
 # Optional: capture last render for debugging (set DEBUG_STATUSLINE=1 in env)
@@ -24,18 +24,54 @@ fi
 # --- Extract (official schema) -----------------------------------------------
 # One jq for every field (it runs on each refresh; a jq per field cost ~10ms each).
 # \x1f (unit separator) never occurs in these values and, unlike a tab, keeps empty fields.
-IFS=$'\x1f' read -r MODEL DIR AGENT WORKTREE EFFORT COST DUR_MS PCT_USED TRANSCRIPT \
-	RL5_PCT RL5_RESET RL7_PCT RL7_RESET SESSION_ID RL_JSON < <(jq -r '[
+sep=$'\x1f'
+IFS=$sep read -r MODEL DIR AGENT WORKTREE EFFORT COST DUR_MS PCT_USED TRANSCRIPT \
+	RL5_PCT RL5_RESET RL7_PCT RL7_RESET NOW TODAY CACHE_ID SESSION_ID RL_JSON < <(jq -r '
+	now as $now | [
 	.model.display_name, (.workspace.current_dir // .cwd), .agent.name,
 	(.worktree.name // .workspace.git_worktree), .effort.level,
 	(.cost.total_cost_usd // 0), (.cost.total_duration_ms // 0),
 	(.context_window.used_percentage // 0), .transcript_path,
 	.rate_limits.five_hour.used_percentage, .rate_limits.five_hour.resets_at,
 	.rate_limits.seven_day.used_percentage, .rate_limits.seven_day.resets_at,
+	($now | floor), ($now | strflocaltime("%Y%m%d")),
+	(.session_id // "" | tostring | if test("^[A-Za-z0-9_-]{1,128}\\z") then . else "" end),
 	(.session_id // "" | tostring | gsub("[^A-Za-z0-9_-]"; "")), .rate_limits
 ] | map(if . == null then "" else tostring end) | join("\u001f")' 2>/dev/null <<<"$input")
 PCT_USED=${PCT_USED%%.*}
 RL_JSON=${RL_JSON%$'\r'} # a jq built for Windows ends its lines in CRLF
+
+# Bind the checksum to the inputs without saving paths. Never source a cache file.
+cache_dir="$HOME/.cache/claude-statusline"
+cache="" record="" old_cfg="" old_settings="" old_log="" git_at="" old_reset=""
+ACCOUNT="" fallback="" CACHE_HIT="" GIT_PART="" EDITS=""
+key="1$sep$CACHE_ID$sep$DIR$sep$TRANSCRIPT$sep"
+if [ -n "$HOME" ] && [ -n "$CACHE_ID" ]; then
+	cache="$cache_dir/sh-$CACHE_ID"
+	if [ -f "$cache" ] && { IFS= read -r sum && IFS= read -r record; } 2>/dev/null <"$cache" &&
+		[ -n "$sum" ] && [ "$sum" = "$(cksum <<<"$key$record" 2>/dev/null)" ]; then
+		IFS=$sep read -r old_cfg ACCOUNT old_settings fallback old_log CACHE_HIT \
+			git_at GIT_PART EDITS old_reset time5 time7 <<<"$record"
+	else
+		record=""
+	fi
+fi
+
+# One stat for all three sources. Use a placeholder to keep missing files in order.
+cfg="$HOME/.claude.json"
+[ -f "$cfg" ] || cfg=/dev/null
+[ -z "$EFFORT" ] && [ -f "$SETTINGS" ] || SETTINGS=/dev/null
+[ -f "$TRANSCRIPT" ] || TRANSCRIPT=/dev/null
+case "$OSTYPE" in
+darwin*) stat_args=(-L -f '%i:%z:%Fm') ;;
+*) stat_args=(-L -c '%i:%s:%y') ;;
+esac
+if ! { IFS= read -r cfg_stamp && IFS= read -r settings_stamp && IFS= read -r log_stamp; } < <(
+	stat "${stat_args[@]}" "$cfg" "$SETTINGS" "$TRANSCRIPT" 2>/dev/null
+); then
+	cache="" old_cfg="" old_settings="" old_log=""
+	cfg_stamp=- settings_stamp=- log_stamp=-
+fi
 
 # Leave this session's rate_limits for the usage guard hook (dot_claude/hooks/*usage-guard*), which
 # the payload never reaches: ~/.local/state/claude-usage/snapshot-<sid>.json, one file per session
@@ -44,27 +80,42 @@ RL_JSON=${RL_JSON%$'\r'} # a jq built for Windows ends its lines in CRLF
 # Written beside it and renamed over it, so the guard never reads half a file; prints nothing.
 # At a session's first write the feature's own files older than 8 days (top level of that folder
 # only, names starting with snapshot or stopped-) are removed; no home folder = no deletion.
+# The guard reads the file's age as the figures' age, so the file is renewed only when the
+# transcript changed or the figures did: a timed render (statusLine.refreshInterval) brings neither.
 if [ -n "$RL_JSON" ] && [ -n "$SESSION_ID" ] && [ -n "${HOME:-}" ]; then
 	_ud="$HOME/.local/state/claude-usage"
 	_sf="$_ud/snapshot-$SESSION_ID.json"
+	_was=""
 	[ -d "$_ud" ] || mkdir -p "$_ud" 2>/dev/null
-	[ -e "$_sf" ] ||
+	if [ -e "$_sf" ]; then
+		IFS= read -r _was 2>/dev/null <"$_sf"
+	else
 		find "$_ud" -maxdepth 1 -type f \( -name 'snapshot*' -o -name 'stopped-*' \) -mmin +11520 -delete 2>/dev/null
-	{ printf '%s\n' "$RL_JSON" >"$_sf.tmp"; } 2>/dev/null &&
-		mv -f "$_sf.tmp" "$_sf" 2>/dev/null
+	fi
+	if [ "$log_stamp" != "$old_log" ] || [ "$_was" != "$RL_JSON" ]; then
+		{ printf '%s\n' "$RL_JSON" >"$_sf.$$.tmp"; } 2>/dev/null &&
+			mv -f "$_sf.$$.tmp" "$_sf" 2>/dev/null
+	fi
 fi
 
-# Logged-in Claude account — not in the statusline payload, so read it from the
-# CLI config (~/.claude.json → .oauthAccount.emailAddress). jq parses it in ~15ms.
-ACCOUNT=""
-[ -f "$HOME/.claude.json" ] &&
-	ACCOUNT=$(jq -r '.oauthAccount.emailAddress // empty' "$HOME/.claude.json" 2>/dev/null)
-# Mask for shoulder-surfing / screenshots: keep the first 3 chars, hide the rest.
-[ -n "$ACCOUNT" ] && ACCOUNT="${ACCOUNT:0:3}***"
-
-[ -z "$EFFORT" ] && [ -f "$SETTINGS" ] &&
-	EFFORT=$(jq -r '.effortLevel // empty' "$SETTINGS" 2>/dev/null)
-
+if [ "$cfg_stamp" != "$old_cfg" ]; then
+	ACCOUNT=""
+	if [ "$cfg" != /dev/null ]; then
+		ACCOUNT=$(jq -r '.oauthAccount.emailAddress // empty' "$cfg" 2>/dev/null) || cfg_stamp=""
+		[ -n "$ACCOUNT" ] && ACCOUNT="${ACCOUNT:0:3}***"
+	fi
+fi
+if [ -n "$EFFORT" ]; then
+	settings_stamp=$old_settings
+else
+	if [ "$settings_stamp" != "$old_settings" ]; then
+		fallback=""
+		if [ "$SETTINGS" != /dev/null ]; then
+			fallback=$(jq -r '.effortLevel // empty' "$SETTINGS" 2>/dev/null) || settings_stamp=""
+		fi
+	fi
+	EFFORT=$fallback
+fi
 
 # Cache hit rate — read token usage from the transcript JSONL, since the
 # statusline JSON payload does not expose per-token cache counters.
@@ -73,24 +124,23 @@ ACCOUNT=""
 #   hit% = cache_read * 100 / (cache_read + input_tokens + cache_creation)
 # (cache_creation is uncached input, so it belongs in the denominator.)
 # Performance: cap at the last 2000 lines so large transcripts stay fast.
-CACHE_HIT=""
-if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
-	read -r _cr _inp _cc < <(
-		tail -n 2000 "$TRANSCRIPT" \
-		| jq -s -r '
-			[ .[]
-			  | select(.type == "assistant" and .message.usage != null)
-			  | .message.usage
-			] | [
-			    (map(.cache_read_input_tokens  // 0) | add // 0),
-			    (map(.input_tokens             // 0) | add // 0),
-			    (map(.cache_creation_input_tokens // 0) | add // 0)
-			  ] | @tsv
-		' 2>/dev/null | tr -d '\r'
-	)
-	_denom=$(( ${_cr:-0} + ${_inp:-0} + ${_cc:-0} ))
-	if [ "${_cr:-0}" -gt 0 ] && [ "$_denom" -gt 0 ]; then
-		CACHE_HIT=$(( _cr * 100 / _denom ))
+if [ "$log_stamp" != "$old_log" ]; then
+	CACHE_HIT=""
+	if [ "$TRANSCRIPT" != /dev/null ]; then
+		if read -r _cr _denom < <(
+			tail -n 2000 "$TRANSCRIPT" 2>/dev/null | jq -nr '
+				reduce (inputs | select(.type == "assistant") | .message.usage // empty) as $u
+					([0,0]; .[0] += ($u.cache_read_input_tokens // 0)
+					      | .[1] += (($u.input_tokens // 0) + ($u.cache_creation_input_tokens // 0)))
+				| [.[0], add] | @tsv' 2>/dev/null
+		); then
+			_denom=${_denom%$'\r'}
+			if [ "$_cr" -gt 0 ] && [ "$_denom" -gt 0 ]; then
+				CACHE_HIT=$(( _cr * 100 / _denom ))
+			fi
+		else
+			log_stamp=""
+		fi
 	fi
 fi
 
@@ -116,25 +166,19 @@ short_path() {
 	local p="${1/#$HOME/~}"
 	local s="${p//[^\/]/}"
 	if [ "${#s}" -gt 3 ]; then
-		p="…/$(awk -F/ '{print $(NF-2)"/"$(NF-1)"/"$NF}' <<<"$p")"
+		local prefix=${p%/*/*/*}
+		p="…/${p#"$prefix"/}"
 	fi
-	echo "$p"
+	DIR_SHORT=$p
 }
 
 # 3-tier threshold color: returns RED if val>=hi, YELLOW if >=mid, else GREEN
 pct_color() {
 	if [ "$1" -ge "$2" ]; then
-		echo "$R"
+		color=$R
 	elif [ "$1" -ge "$3" ]; then
-		echo "$Y"
-	else echo "$G"; fi
-}
-
-# Format an epoch into a date string. Tries BSD (date -r) then GNU (date -d @epoch).
-fmt_epoch() {
-	local epoch="$1" fmt="$2"
-	date -r "$epoch" "$fmt" 2>/dev/null \
-		|| date -d "@$epoch" "$fmt" 2>/dev/null
+		color=$Y
+	else color=$G; fi
 }
 
 fmt_reset() {
@@ -152,18 +196,22 @@ fmt_reset() {
 	fi
 	[ -z "$epoch" ] && return
 
-	local today that_day
-	today=$(date +%Y%m%d)
-	that_day=$(fmt_epoch "$epoch" +%Y%m%d)
-	if [ "$today" = "$that_day" ]; then
-		fmt_epoch "$epoch" "+%H:%M"
+	local label
+	case "$OSTYPE" in
+	darwin*) label=$(date -r "$epoch" "+%Y%m%d %a %H:%M" 2>/dev/null) ;;
+	*) label=$(date -d "@$epoch" "+%Y%m%d %a %H:%M" 2>/dev/null) ;;
+	esac
+	[ -n "$label" ] || return
+	if [ "$TODAY" = "${label%% *}" ]; then
+		printf '%s' "${label##* }"
 	else
-		fmt_epoch "$epoch" "+%a %H:%M"
+		printf '%s' "${label#* }"
 	fi
 }
 
 # --- Context color (used %) -------------------------------------------------
-CTX_C=$(pct_color "$PCT_USED" 70 40)
+pct_color "$PCT_USED" 70 40
+CTX_C=$color
 
 # --- Effort color ------------------------------------------------------------
 case "$EFFORT" in
@@ -174,40 +222,66 @@ low) EFFORT_C="$G" ;;
 esac
 
 # --- Git ---------------------------------------------------------------------
-GIT_PART=""
-FILES_CHANGED=""
-ADDS=""
-DELS=""
-DIR_REAL="${DIR/#\~/$HOME}"
-if git -C "$DIR_REAL" rev-parse --git-dir &>/dev/null; then
-	BRANCH=$(git -C "$DIR_REAL" branch --show-current 2>/dev/null)
-	[ -z "$BRANCH" ] && BRANCH=$(git -C "$DIR_REAL" rev-parse --short HEAD 2>/dev/null)
-	DIRTY=""
-	[ -n "$(git -C "$DIR_REAL" status --porcelain 2>/dev/null)" ] && DIRTY="${R}✱${X}"
-	AB_RAW=$(git -C "$DIR_REAL" rev-list --left-right --count '@{u}...HEAD' 2>/dev/null)
-	AB=""
-	if [ -n "$AB_RAW" ]; then
-		BEHIND="${AB_RAW%%[[:space:]]*}"
-		AHEAD="${AB_RAW##*[[:space:]]}"
-		[ "$AHEAD" != "0" ] && AB+=" ${Y}↑${AHEAD}${X}"
-		[ "$BEHIND" != "0" ] && AB+=" ${Y}↓${BEHIND}${X}"
+# The index alone can't tell us about unstaged edits or new files, so git is read on a period.
+# A changed transcript means the turn went on (its edits): read at once, or the turn's last
+# render keeps the old state until the next message.
+if [ "$log_stamp" != "$old_log" ] || ! [[ $git_at =~ ^[1-9][0-9]{0,11}$ ]] ||
+	[ "$NOW" -lt "$git_at" ] || [ "$((NOW - git_at))" -ge 5 ]; then
+	git_at=$NOW
+	GIT_PART="" EDITS="" BRANCH="" DIRTY="" AB="" AHEAD=0 BEHIND=0
+	DIR_REAL="${DIR/#\~/$HOME}"
+	export GIT_OPTIONAL_LOCKS=0
+	while IFS= read -r entry; do
+		case "$entry" in
+		'# branch.head '*) BRANCH=${entry#\# branch.head } ;;
+		'# branch.ab '*)
+			AHEAD=${entry#*+}
+			AHEAD=${AHEAD%% *}
+			BEHIND=${entry##*-} ;;
+		'#'*) ;;
+		*) DIRTY="${R}✱${X}"; break ;;
+		esac
+	done < <(git -C "$DIR_REAL" status --porcelain=v2 --branch --ahead-behind 2>/dev/null)
+	# Bare repositories have a branch but no worktree for status.
+	if [ -z "$BRANCH" ] && BRANCH=$(git -C "$DIR_REAL" branch --show-current 2>/dev/null); then
+		[ -n "$BRANCH" ] || BRANCH='(detached)'
+		read -r BEHIND AHEAD < <(git -C "$DIR_REAL" rev-list --left-right --count '@{u}...HEAD' 2>/dev/null)
 	fi
-	GIT_PART=" ${M}${ICON_GIT} ${BRANCH}${X}${DIRTY}${AB}"
-
-	# Live diff stats vs HEAD (staged + unstaged tracked changes)
-	SHORTSTAT=$(git -C "$DIR_REAL" diff HEAD --shortstat 2>/dev/null)
-	FILES_CHANGED=$(echo "$SHORTSTAT" | grep -oE '[0-9]+ files? changed' | grep -oE '^[0-9]+')
-	ADDS=$(echo "$SHORTSTAT" | grep -oE '[0-9]+ insertions?\(\+\)' | grep -oE '^[0-9]+')
-	DELS=$(echo "$SHORTSTAT" | grep -oE '[0-9]+ deletions?\(-\)' | grep -oE '^[0-9]+')
+	if [ -n "$BRANCH" ]; then
+		[ "${AHEAD:-0}" != 0 ] && AB+=" ${Y}↑${AHEAD}${X}"
+		[ "${BEHIND:-0}" != 0 ] && AB+=" ${Y}↓${BEHIND}${X}"
+		[ "$BRANCH" = '(detached)' ] && BRANCH=$(git -C "$DIR_REAL" rev-parse --short HEAD 2>/dev/null)
+		GIT_PART=" ${M}${ICON_GIT} ${BRANCH}${X}${DIRTY}${AB}"
+		if [ -n "$DIRTY" ]; then
+			SHORTSTAT=$(git -C "$DIR_REAL" -c diff.autoRefreshIndex=false diff HEAD --shortstat 2>/dev/null)
+			if [[ $SHORTSTAT =~ ([0-9]+)\ files?\ changed ]]; then
+				EDITS="${K}${BASH_REMATCH[1]}f${X}"
+				[[ $SHORTSTAT =~ ([1-9][0-9]*)\ insertions?\(\+\) ]] && EDITS+=" ${G}+${BASH_REMATCH[1]}${X}"
+				[[ $SHORTSTAT =~ ([1-9][0-9]*)\ deletions?\(-\) ]] && EDITS+=" ${R}−${BASH_REMATCH[1]}${X}"
+			fi
+		fi
+	fi
 fi
 
-# --- Edits (git diff --shortstat: Nf +adds −dels) ----------------------------
-# Skip the segment entirely if file count can't be determined.
-EDITS=""
-if [ -n "$FILES_CHANGED" ] && [ "$FILES_CHANGED" -gt 0 ] 2>/dev/null; then
-	EDITS="${K}${FILES_CHANGED}f${X}"
-	[ -n "$ADDS" ] && [ "$ADDS" -gt 0 ] && EDITS+=" ${G}+${ADDS}${X}"
-	[ -n "$DELS" ] && [ "$DELS" -gt 0 ] && EDITS+=" ${R}−${DELS}${X}"
+# Only the reset labels depend on today's date. Percentages always come from stdin.
+reset_key="$TODAY:$TZ:${LC_ALL:-${LC_TIME:-$LANG}}:$RL5_RESET/$RL7_RESET"
+if [ "$reset_key" != "$old_reset" ]; then
+	time5="" time7=""
+	[ -n "$RL5_RESET" ] && time5=$(fmt_reset "$RL5_RESET")
+	[ -n "$RL7_RESET" ] && time7=$(fmt_reset "$RL7_RESET")
+fi
+
+if [ -n "$cache" ]; then
+	next="$cfg_stamp$sep$ACCOUNT$sep$settings_stamp$sep$fallback$sep$log_stamp$sep$CACHE_HIT$sep"
+	next+="$git_at$sep$GIT_PART$sep$EDITS$sep$reset_key$sep$time5$sep$time7"
+	if [ "$next" != "$record" ]; then
+		umask 077
+		[ -d "$cache_dir" ] || mkdir -p "$cache_dir" 2>/dev/null
+		[ -e "$cache" ] || find "$cache_dir" -maxdepth 1 -type f -name 'sh-*' -mmin +11520 -delete 2>/dev/null
+		sum=$(cksum <<<"$key$next" 2>/dev/null) &&
+			{ printf '%s\n' "$sum" "$next" >"$cache.$$.tmp"; } 2>/dev/null &&
+			mv -f "$cache.$$.tmp" "$cache" 2>/dev/null
+	fi
 fi
 
 # --- Duration ----------------------------------------------------------------
@@ -225,27 +299,22 @@ if [ "$DUR_MS" -gt 0 ]; then
 fi
 
 # --- Cost --------------------------------------------------------------------
-COST_FMT=$(printf '%.2f' "$COST")
-COST_INT=$(printf '%.0f' "$COST")
+printf -v COST_FMT '%.2f' "$COST"
+printf -v COST_INT '%.0f' "$COST"
 if [ "$COST_INT" -ge 5 ]; then COST_C="$BR"; else COST_C="$BY"; fi
 
 # --- Rate-limit segment ------------------------------------------------------
 fmt_rl() {
-	local label="$1" pct="$2" reset_ts="$3"
-	# A limit the plan doesn't have (e.g. no 5h window) comes without a reset time: hide it.
+	local label="$1" pct="$2" reset_ts="$3" reset_str="$4"
 	[ -z "$pct" ] || [ -z "$reset_ts" ] && return
-	pct=$(printf '%.0f' "$pct")
-	local pct_c
-	pct_c=$(pct_color "$pct" 80 50)
-	local out="${ICON_LIMIT} ${pct_c}${label} ${pct}%${X}"
-	local reset_str
-	reset_str=$(fmt_reset "$reset_ts")
-	[ -n "$reset_str" ] && out+=" ${K}(${reset_str})${X}"
-	echo "$out"
+	printf -v pct '%.0f' "$pct"
+	pct_color "$pct" 80 50
+	LINE3+="${LINE3:+ }${ICON_LIMIT} ${color}${label} ${pct}%${X}"
+	[ -n "$reset_str" ] && LINE3+=" ${K}(${reset_str})${X}"
 }
 
 # --- LINE 1: WHERE -----------------------------------------------------------
-DIR_SHORT=$(short_path "$DIR")
+short_path "$DIR"
 LINE1="${C}${ICON_DIR} ${DIR_SHORT}${X}${GIT_PART}"
 [ -n "$EDITS" ] && LINE1+=" ${EDITS}"
 [ -n "$WORKTREE" ] && LINE1+=" ${BM}${ICON_TREE} ${WORKTREE}${X}"
@@ -271,10 +340,8 @@ LINE2+=" ${ICON_CTX} ${CTX_C}${W}${PCT_USED}%${X}"
 LINE3=""
 [ "$COST_FMT" != "0.00" ] && LINE3+="${COST_C}${ICON_COST} \$${COST_FMT}${X}"
 [ -n "$DUR" ] && LINE3+="${LINE3:+ }${K}${ICON_TIME} ${DUR}${X}"
-RL5=$(fmt_rl "5h" "$RL5_PCT" "$RL5_RESET")
-RL7=$(fmt_rl "7d" "$RL7_PCT" "$RL7_RESET")
-[ -n "$RL5" ] && LINE3+="${LINE3:+ }$RL5"
-[ -n "$RL7" ] && LINE3+="${LINE3:+ }$RL7"
+fmt_rl "5h" "$RL5_PCT" "$RL5_RESET" "$time5"
+fmt_rl "7d" "$RL7_PCT" "$RL7_RESET" "$time7"
 [ -n "$AGENT" ] && LINE3+="${LINE3:+ }${BY}${ICON_AGENT} ${AGENT}${X}"
 
 # --- Emit --------------------------------------------------------------------

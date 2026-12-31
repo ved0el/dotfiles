@@ -46,6 +46,8 @@ jobs:
         run: python3 dot_config/git/hooks/sensitive_terms.py --selftest
       - name: Usage guard (both twins of the hook and the statusline snapshot, and the wiring)
         run: python3 -I tests/test_usage_guard.py
+      - name: Statusline (both twins: what is cached, what reads a source again, when the snapshot is renewed)
+        run: python3 -I tests/test_statusline.py
       - name: clauth daemon set-up (every OS's bootstrap part 2, against fakes)
         run: python3 -I tests/test_clauth_daemon.py
       - name: WSL guard (the hook on sample commands, and its Windows-only wiring)

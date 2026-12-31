@@ -225,6 +225,9 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   unchanged, in `~/.local/state/claude-usage/snapshot-<sid>.json` (beside it, then renamed), one file
   per session: a session only knows its own last response's figures, so a shared file would be
   overwritten by other accounts' or idle sessions. Twins `hooks/*usage-guard*`: keep in sync.
+  The file's age is the figures' age: the statusline renews it only when the transcript changed
+  (a new response, even with the same figures), the figures differ, or it is missing. A timed
+  render brings neither, so an idle session's old figures never look fresh.
 - The guard reads only its own session's snapshot. It denies when a window of a fresh one (written in
   the last 30 min) is at the level, its reset is ahead, and this session was not stopped for that
   window yet (marker per session and reset time; both windows = one denial). The reason tells the
@@ -274,3 +277,21 @@ behind each rule is in its commit (`git log -S`). Repo-wide rules: root `AGENTS.
   `.chezmoiignore`.
 - Both print nothing in an agent-team teammate (`CLAUDE_CODE_SESSION_ATTENDED=0`; the lead has
   `1`). Not `CLAUDE_CODE_CHILD_SESSION` — a resumed lead has it too. The payload has no marker.
+- Keep one disposable record per session and twin in `~/.cache/claude-statusline`. Bind its
+  checksum to the session, workspace and transcript path. Replace it by rename and prune old
+  records and interrupted writes when starting a new session. A miss must still render.
+- Check modification time and size before reusing the masked account, settings effort fallback
+  or last-2000-line transcript percentage. Payload effort wins. Read Git again when the
+  transcript changed (the turn went on: without this its last render keeps the state from
+  before its edits), else at most every five seconds (unstaged edits can leave the index
+  untouched, so nothing cheaper tells), and disable optional locks: another git in the tree must
+  never meet the statusline's index lock. Reformat reset times when they or the local day change.
+  Always take percentages from stdin.
+- The `.ps1` calls no cmdlet (`Get-Date`, `Join-Path`, `ConvertFrom-Json`, ...): the first one
+  loads its module, which costs more than the rest of a cached render. It parses with the
+  Newtonsoft reader pwsh ships; .NET types only.
+- `statusLine.refreshInterval` (seconds, in the settings template) renders again while the session
+  is idle, so the account, Git state and reset labels follow what happens outside it. Each tick is
+  a whole interpreter start per open session: keep it in the tens of seconds. A timed render must
+  stay a cache hit and must not renew the usage snapshot (see Usage guard).
+  `tests/test_statusline.py` checks both twins.

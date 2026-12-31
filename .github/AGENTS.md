@@ -7,7 +7,8 @@ its commit (`git log -S`).
 - **`lint.yml`** (every push/PR, skips `*.md`-only): renders every `run_onchange_after_*`
   script, `apply --dry-run`, NEVER-rules `--selftest` + `--scan` (run as `python3 -I`, isolated mode), the sensitive-terms git hooks
   `--selftest` (`dot_config/git/AGENTS.md`), `tests/test_usage_guard.py` (both usage-guard twins and
-  their wiring; needs `pwsh`, `sh`, `bash`, `jq`, chezmoi; `dot_claude/AGENTS.md` -> Usage guard), `tests/test_clauth_daemon.py` (clauth's daemon set-up per OS, against
+  their wiring; needs `pwsh`, `sh`, `bash`, `jq`, chezmoi; `dot_claude/AGENTS.md` -> Usage guard), `tests/test_statusline.py`
+  (both statusline twins: the cache and the snapshot's renewal; needs `pwsh`, `bash`, `jq`, `git`; `dot_claude/AGENTS.md` -> Statusline), `tests/test_clauth_daemon.py` (clauth's daemon set-up per OS, against
   fakes; needs chezmoi, `sh`, `pwsh`), `tests/test_wsl_guard.py` (the WSL guard on sample commands and
   its Windows-only wiring; needs `pwsh`, chezmoi; `dot_claude/AGENTS.md` -> WSL guard), `tests/test_git_orphans.py`
   (one pass of the git-orphans reaper against fake processes; needs `pwsh`). `--scan` renders the Claude settings with chezmoi, so

@@ -12,69 +12,134 @@
 # Line 3  STATUS:   💰 cost  ⏳ duration  🔋 5h X% (14:50) / 7d Y% (Mon 09:05), each only if the plan has it  👤 agent
 # =============================================================================
 
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-
 # No statusline in an agent-team teammate (one pane per teammate would repeat the lead's
 # lines): Claude starts teammates with CLAUDE_CODE_SESSION_ATTENDED=0, the lead with 1.
 # (CLAUDE_CODE_CHILD_SESSION doesn't tell them apart: a resumed lead has it too.)
 if ($env:CLAUDE_CODE_SESSION_ATTENDED -eq '0') { exit 0 }
 
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
 # --- Read + parse the statusline JSON payload from stdin ----------------------
 $raw = [Console]::In.ReadToEnd()
-try { $J = $raw | ConvertFrom-Json } catch { exit 0 }
+# Use pwsh's JSON reader directly. Loading the cmdlets costs more than the parse.
+try { $J = [Newtonsoft.Json.Linq.JObject]::Parse($raw) } catch { exit 0 }
 
-# --- Extract (official schema; missing props read back as $null) --------------
-$MODEL    = $J.model.display_name
-$DIR      = if ($J.workspace.current_dir) { $J.workspace.current_dir } else { $J.cwd }
-$AGENT    = $J.agent.name
-$WORKTREE = if ($J.worktree.name) { $J.worktree.name } else { $J.workspace.git_worktree }
+$MODEL    = $J.model.display_name.Value
+$DIR      = $J.workspace.current_dir.Value
+if (-not $DIR) { $DIR = $J.cwd.Value }
+$AGENT    = $J.agent.name.Value
+$WORKTREE = $J.worktree.name.Value
+if (-not $WORKTREE) { $WORKTREE = $J.workspace.git_worktree.Value }
+$TRANSCRIPT = $J.transcript_path.Value
+$EFFORT = $J.effort.level.Value
 
-# Logged-in Claude account — not in the statusline payload, so read it from the
-# CLI config (~/.claude.json → oauthAccount.emailAddress). Select-String -List
-# stops at the first (only) match so a large config file isn't fully parsed.
-$ACCOUNT = $null
-$claudeCfg = Join-Path $HOME '.claude.json'
-if (Test-Path $claudeCfg) {
-    $m = Select-String -Path $claudeCfg -Pattern '"emailAddress":\s*"([^"]+)"' -List
-    if ($m) { $ACCOUNT = $m.Matches[0].Groups[1].Value }
+# Bind the checksum to the inputs without saving paths. A partial or foreign record is a miss.
+$sid = $J.session_id.Value
+$cacheDir = "$HOME/.cache/claude-statusline"
+$sep = [char]31
+$key = "1$sep$sid$sep$DIR$sep$TRANSCRIPT$sep"
+function Cache-Sum($record) {
+    [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($key + $record)))
 }
-# Mask for shoulder-surfing / screenshots: keep the first 3 chars, hide the rest.
-if ($ACCOUNT) { $ACCOUNT = $ACCOUNT.Substring(0, [Math]::Min(3, $ACCOUNT.Length)) + '***' }
+$now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+if ($HOME -and $sid -cmatch '\A[A-Za-z0-9_-]{1,128}\z') {
+    $cache = "$cacheDir/ps-$sid"
+    try {
+        $sum, $record = [IO.File]::ReadAllText($cache) -split "`n", 2
+        if ($sum -ceq (Cache-Sum $record) -and $record.Split($sep).Length -eq 12) {
+            $oldCfg, $ACCOUNT, $oldSettings, $fallback, $oldLog, $CACHE_HIT,
+                $gitAt, $GIT_PART, $EDITS, $oldReset, $time5, $time7 = $record.Split($sep)
+        } else { $record = $null }
+    } catch { $record = $null }
+}
 
-$EFFORT = $J.effort.level
-if (-not $EFFORT) {
-    $settings = Join-Path $HOME '.claude\settings.json'
-    if (Test-Path $settings) {
-        try { $EFFORT = (Get-Content $settings -Raw | ConvertFrom-Json).effortLevel } catch {}
+function File-Stamp($path) {
+    if ($path) {
+        $f = [IO.FileInfo]::new($path)
+        if ($f.Exists) { return "$($f.LastWriteTimeUtc.Ticks):$($f.Length)" }
+    }
+    return ''
+}
+
+$claudeCfg = "$HOME/.claude.json"
+$cfgStamp = File-Stamp $claudeCfg
+if ($cfgStamp -ne $oldCfg) {
+    $ACCOUNT = ''
+    if ($cfgStamp) {
+        try {
+            foreach ($line in [IO.File]::ReadLines($claudeCfg)) {
+                if ($line -match '"emailAddress":\s*"([^"]+)"') {
+                    $ACCOUNT = $Matches[1].Substring(0, [Math]::Min(3, $Matches[1].Length)) + '***'
+                    break
+                }
+            }
+        } catch { $cfgStamp = '' }
     }
 }
 
-$COST     = [double]($J.cost.total_cost_usd ?? 0)
-$DUR_MS   = [double]($J.cost.total_duration_ms ?? 0)
-$PCT_USED = [int][math]::Floor([double]($J.context_window.used_percentage ?? 0))
-
-# Cache hit rate — summed from the transcript JSONL (the payload exposes no
-# per-token cache counters). hit% = cache_read / (cache_read + input + cache_create).
-# Cap at the last 2000 lines and pre-filter to assistant-usage rows for speed.
-$CACHE_HIT = $null
-$TRANSCRIPT = $J.transcript_path
-if ($TRANSCRIPT -and (Test-Path -LiteralPath $TRANSCRIPT)) {
-    [long]$cr = 0; [long]$inp = 0; [long]$cc = 0
-    Get-Content -LiteralPath $TRANSCRIPT -Tail 2000 -ErrorAction SilentlyContinue | ForEach-Object {
-        if ($_ -like '*"usage"*' -and $_ -like '*assistant*') {
-            try {
-                $o = $_ | ConvertFrom-Json
-                if ($o.type -eq 'assistant' -and $o.message.usage) {
-                    $u = $o.message.usage
-                    $cr  += [long]($u.cache_read_input_tokens     ?? 0)
-                    $inp += [long]($u.input_tokens                ?? 0)
-                    $cc  += [long]($u.cache_creation_input_tokens ?? 0)
-                }
-            } catch {}
+$settingsStamp = $oldSettings
+if (-not $EFFORT) {
+    $settings = "$HOME/.claude/settings.json"
+    $settingsStamp = File-Stamp $settings
+    if ($settingsStamp -ne $oldSettings) {
+        $fallback = ''
+        if ($settingsStamp) {
+            try { $fallback = [Newtonsoft.Json.Linq.JObject]::Parse([IO.File]::ReadAllText($settings)).effortLevel.Value }
+            catch { $settingsStamp = '' }
         }
     }
-    $denom = $cr + $inp + $cc
-    if ($cr -gt 0 -and $denom -gt 0) { $CACHE_HIT = [int]($cr * 100 / $denom) }
+    $EFFORT = $fallback
+}
+
+$COST     = [double]($J.cost.total_cost_usd.Value ?? 0)
+$DUR_MS   = [double]($J.cost.total_duration_ms.Value ?? 0)
+$PCT_USED = [int][math]::Floor([double]($J.context_window.used_percentage.Value ?? 0))
+
+# Cache hit rate over the last 2000 lines. Find the start in bytes so we
+# don't split UTF-8 characters or read the entire session after an append.
+$logStamp = File-Stamp $TRANSCRIPT
+if ($logStamp -ne $oldLog) {
+    $CACHE_HIT = ''
+    if ($logStamp) {
+        try {
+            $file = [IO.File]::Open($TRANSCRIPT, 'Open', 'Read', 'ReadWrite, Delete')
+            try {
+                $pos = $file.Length
+                $buf = [byte[]]::new(65536)
+                $remaining = 2000
+                while ($pos -gt 0 -and $remaining -gt 0) {
+                    $size = [int][math]::Min([long]$buf.Length, $pos)
+                    $pos -= $size
+                    $file.Position = $pos
+                    if ($file.Read($buf, 0, $size) -ne $size) { throw 'short read' }
+                    $i = $size
+                    if ($pos + $size -eq $file.Length -and $buf[$i-1] -eq 10) { $i-- }
+                    while ($i -gt 0 -and $remaining -gt 0) {
+                        $i = [Array]::LastIndexOf($buf, [byte]10, $i - 1)
+                        if ($i -ge 0) { $remaining-- }
+                    }
+                }
+                if (!$remaining) { $pos += $i + 1 }
+                $file.Position = $pos
+                $reader = [IO.StreamReader]::new($file)
+                [long]$cr = 0; [long]$inp = 0; [long]$cc = 0
+                while ($null -ne ($line = $reader.ReadLine())) {
+                    if (!$line.Contains('"usage"') -or !$line.Contains('assistant')) { continue }
+                    try {
+                        $o = [Newtonsoft.Json.Linq.JObject]::Parse($line)
+                        $u = $o.message.usage
+                        if ($o.type.Value -eq 'assistant' -and $u) {
+                            $cr  += [long]$u.cache_read_input_tokens.Value
+                            $inp += [long]$u.input_tokens.Value
+                            $cc  += [long]$u.cache_creation_input_tokens.Value
+                        }
+                    } catch {}
+                }
+            } finally { $file.Dispose() }
+            $denom = $cr + $inp + $cc
+            if ($cr -gt 0 -and $denom -gt 0) { $CACHE_HIT = [int]($cr * 100 / $denom) }
+        } catch { $logStamp = '' }
+    }
 }
 
 # Leave this session's rate_limits for the usage guard hook (dot_claude/hooks/usage-guard.*), which
@@ -84,31 +149,38 @@ if ($TRANSCRIPT -and (Test-Path -LiteralPath $TRANSCRIPT)) {
 # beside it and renamed over it, so the guard never reads half a file. No usable session_id, no
 # write. At a session's first write the feature's own files older than 8 days (top level of that
 # folder, names starting with snapshot or stopped-) are removed. Never fails the render.
-if ($J.rate_limits) {
+# The guard reads the file's age as the figures' age, so the file is renewed only when the
+# transcript changed or the figures did: a timed render (statusLine.refreshInterval) brings neither.
+if ($J.rate_limits -is [Newtonsoft.Json.Linq.JObject]) {
     try {
         # Names of their own: PowerShell ignores case, so $dir would overwrite $DIR (the workspace).
-        $ugSid = "$($J.session_id)" -creplace '[^A-Za-z0-9_-]', ''
+        $ugSid = "$sid" -creplace '[^A-Za-z0-9_-]', ''
         if ($ugSid -and $HOME) {
-            $ugDir = Join-Path $HOME '.local/state/claude-usage'
-            $ugFile = Join-Path $ugDir "snapshot-$ugSid.json"
-            [void][IO.Directory]::CreateDirectory($ugDir)
+            $ugDir = "$HOME/.local/state/claude-usage"
+            $ugFile = "$ugDir/snapshot-$ugSid.json"
+            $ugFolder = [IO.Directory]::CreateDirectory($ugDir)
+            $ugJson = [Text.Json.Nodes.JsonNode]::Parse($raw)['rate_limits'].ToJsonString()
+            $ugFirst = -not [IO.File]::Exists($ugFile)
             # No deletion when the folder is a link (junction, symlink): it would reach its target.
-            if (-not (Test-Path -LiteralPath $ugFile) -and
-                -not ((Get-Item -LiteralPath $ugDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                Get-ChildItem -LiteralPath $ugDir -File -ErrorAction SilentlyContinue |
-                    Where-Object { ($_.Name -clike 'snapshot*' -or $_.Name -clike 'stopped-*') -and $_.LastWriteTime -lt (Get-Date).AddDays(-8) } |
-                    Remove-Item -Force -ErrorAction SilentlyContinue
+            if ($ugFirst -and -not ($ugFolder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                foreach ($f in $ugFolder.EnumerateFiles()) {
+                    if (($f.Name -clike 'snapshot*' -or $f.Name -clike 'stopped-*') -and $f.LastWriteTime -lt [datetime]::Now.AddDays(-8)) {
+                        try { $f.Delete() } catch {}
+                    }
+                }
             }
-            [IO.File]::WriteAllText("$ugFile.tmp", [Text.Json.Nodes.JsonNode]::Parse($raw)['rate_limits'].ToJsonString())
-            [IO.File]::Move("$ugFile.tmp", $ugFile, $true)
+            if ($ugFirst -or $logStamp -ne $oldLog -or [IO.File]::ReadAllText($ugFile) -cne $ugJson) {
+                [IO.File]::WriteAllText("$ugFile.$PID.tmp", $ugJson)
+                [IO.File]::Move("$ugFile.$PID.tmp", $ugFile, $true)
+            }
         }
     } catch {}
 }
 
-$RL5_PCT = $J.rate_limits.five_hour.used_percentage
-$RL5_RST = $J.rate_limits.five_hour.resets_at
-$RL7_PCT = $J.rate_limits.seven_day.used_percentage
-$RL7_RST = $J.rate_limits.seven_day.resets_at
+$RL5_PCT = $J.rate_limits.five_hour.used_percentage.Value
+$RL5_RST = $J.rate_limits.five_hour.resets_at.Value
+$RL7_PCT = $J.rate_limits.seven_day.used_percentage.Value
+$RL7_RST = $J.rate_limits.seven_day.resets_at.Value
 
 # --- Colors ------------------------------------------------------------------
 $e = [char]27
@@ -157,18 +229,17 @@ function Fmt-Reset($ts) {
     }
     if (-not $dt) { return '' }
     $inv = [Globalization.CultureInfo]::InvariantCulture
-    if ($dt.Date -eq (Get-Date).Date) {
+    if ($dt.Date -eq [datetime]::Today) {
         return $dt.ToString('HH:mm', $inv)
     }
     return $dt.ToString('ddd HH:mm', $inv)
 }
 
-function Fmt-Rl([string]$label, $pct, $reset) {
+function Fmt-Rl([string]$label, $pct, $reset, $rs) {
     # A limit the plan doesn't have (e.g. no 5h window) comes without a reset time: hide it.
     if ($null -eq $pct -or "$pct" -eq '' -or $null -eq $reset -or "$reset" -eq '') { return '' }
     $p = [int][math]::Round([double]$pct)
     $out = "$ICON_LIMIT $(Pct-Color $p 80 50)$label $p%$X"
-    $rs = Fmt-Reset $reset
     if ($rs) { $out += " $K($rs)$X" }
     return $out
 }
@@ -179,35 +250,75 @@ $EFFORT_C = switch ($EFFORT) {
 }
 
 # --- Git ---------------------------------------------------------------------
-$GIT_PART = ''; $EDITS = ''
-if ($DIR -and (Get-Command git -ErrorAction SilentlyContinue)) {
-    git -C $DIR rev-parse --git-dir 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) {
-        $branch = git -C $DIR branch --show-current 2>$null
-        if (-not $branch) { $branch = git -C $DIR rev-parse --short HEAD 2>$null }
-        $dirty = ''
-        if (git -C $DIR status --porcelain 2>$null) { $dirty = "$R✱$X" }
-        $ab = ''
-        $abRaw = git -C $DIR rev-list --left-right --count '@{u}...HEAD' 2>$null
-        if ($abRaw) {
-            $f = $abRaw -split '\s+'
-            if ($f[1] -and $f[1] -ne '0') { $ab += " $Y↑$($f[1])$X" }
-            if ($f[0] -and $f[0] -ne '0') { $ab += " $Y↓$($f[0])$X" }
-        }
-        $GIT_PART = " $M$ICON_GIT $branch$X$dirty$ab"
-
-        $stat = git -C $DIR diff HEAD --shortstat 2>$null
-        if ($stat) {
-            $fc = if ($stat -match '(\d+) files? changed') { [int]$Matches[1] } else { 0 }
-            $ad = if ($stat -match '(\d+) insertions?\(\+\)') { [int]$Matches[1] } else { 0 }
-            $de = if ($stat -match '(\d+) deletions?\(-\)') { [int]$Matches[1] } else { 0 }
-            if ($fc -gt 0) {
-                $EDITS = "$K${fc}f$X"
-                if ($ad -gt 0) { $EDITS += " $G+$ad$X" }
-                if ($de -gt 0) { $EDITS += " $R−$de$X" }
+# The index alone can't tell us about unstaged edits or new files, so git is read on a period.
+# A changed transcript means the turn went on (its edits): read at once, or the turn's last
+# render keeps the old state until the next message.
+if ($logStamp -ne $oldLog -or !$gitAt -or $now -lt [long]$gitAt -or $now - [long]$gitAt -ge 5) {
+    $gitAt = $now
+    $GIT_PART = ''; $EDITS = ''
+    $env:GIT_OPTIONAL_LOCKS = '0'
+    if ($DIR) {
+        try {
+            $status = @(git -C $DIR status --porcelain=v2 --branch --ahead-behind 2>$null)
+            $branch = ''; $dirty = ''; $ab = ''; $ahead = 0; $behind = 0
+            if ($LASTEXITCODE -eq 0) {
+                foreach ($entry in $status) {
+                    if ($entry -cmatch '^# branch\.head (.+)$') { $branch = $Matches[1] }
+                    elseif ($entry -cmatch '^# branch\.ab \+(\d+) -(\d+)$') {
+                        $ahead = $Matches[1]; $behind = $Matches[2]
+                    } elseif (!$entry.StartsWith('#')) { $dirty = "$R✱$X"; break }
+                }
+            } else {
+                # Bare repositories have a branch but no worktree for status.
+                $branch = git -C $DIR branch --show-current 2>$null
+                if ($LASTEXITCODE -eq 0) {
+                    if (!$branch) { $branch = '(detached)' }
+                    $counts = git -C $DIR rev-list --left-right --count '@{u}...HEAD' 2>$null
+                    if ($counts) { $behind, $ahead = $counts -split '\s+' }
+                }
             }
-        }
+            if ($branch) {
+                if ($ahead -ne '0') { $ab += " $Y↑$ahead$X" }
+                if ($behind -ne '0') { $ab += " $Y↓$behind$X" }
+                if ($branch -ceq '(detached)') { $branch = git -C $DIR rev-parse --short HEAD 2>$null }
+                $GIT_PART = " $M$ICON_GIT $branch$X$dirty$ab"
+
+                if ($dirty) {
+                    $stat = git -C $DIR -c diff.autoRefreshIndex=false diff HEAD --shortstat 2>$null
+                    if ($stat -match '(\d+) files? changed') {
+                        $EDITS = "$K$($Matches[1])f$X"
+                        if ($stat -match '([1-9]\d*) insertions?\(\+\)') { $EDITS += " $G+$($Matches[1])$X" }
+                        if ($stat -match '([1-9]\d*) deletions?\(-\)') { $EDITS += " $R−$($Matches[1])$X" }
+                    }
+                }
+            }
+        } catch {}
     }
+}
+
+# Only the reset labels depend on today's date. Percentages always come from stdin.
+$resetKey = "$([datetime]::Today.Ticks):$([TimeZoneInfo]::Local.Id):$RL5_RST/$RL7_RST"
+if ($resetKey -cne $oldReset) {
+    $time5 = Fmt-Reset $RL5_RST
+    $time7 = Fmt-Reset $RL7_RST
+}
+
+if ($cache) {
+    try {
+        $next = $cfgStamp, $ACCOUNT, $settingsStamp, $fallback, $logStamp, $CACHE_HIT,
+            $gitAt, $GIT_PART, $EDITS, $resetKey, $time5, $time7 -join $sep
+        if ($next -cne $record) {
+            $folder = [IO.Directory]::CreateDirectory($cacheDir)
+            if (![IO.File]::Exists($cache) -and !($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                foreach ($f in $folder.EnumerateFiles('ps-*')) {
+                    # One file that can't be deleted must not keep every new session without a record.
+                    if ($f.LastWriteTimeUtc -lt [datetime]::UtcNow.AddDays(-8)) { try { $f.Delete() } catch {} }
+                }
+            }
+            [IO.File]::WriteAllText("$cache.$PID.tmp", "$(Cache-Sum $next)`n$next")
+            [IO.File]::Move("$cache.$PID.tmp", $cache, $true)
+        }
+    } catch {}
 }
 
 # --- Duration ----------------------------------------------------------------
@@ -233,9 +344,9 @@ if ($WORKTREE) { $LINE1 += " $BM$ICON_TREE $WORKTREE$X" }
 $LINE2 = "$BC$ICON_MODEL $MODEL$X"
 if ($ACCOUNT) { $LINE2 = "$M$ICON_ACCOUNT $ACCOUNT$X " + $LINE2 }
 if ($EFFORT) { $LINE2 += " $ICON_EFFORT $EFFORT_C$EFFORT$X" }
-if ($null -ne $CACHE_HIT) {
+if ("$CACHE_HIT" -ne '') {
     # High hit rate is good — invert thresholds so green = ≥80%.
-    $cacheC = if ($CACHE_HIT -ge 80) { $G } elseif ($CACHE_HIT -ge 50) { $Y } else { $R }
+    $cacheC = if ([int]$CACHE_HIT -ge 80) { $G } elseif ([int]$CACHE_HIT -ge 50) { $Y } else { $R }
     $LINE2 += " $ICON_CACHE $cacheC$CACHE_HIT%$X"
 }
 $LINE2 += " $ICON_CTX $(Pct-Color $PCT_USED 70 40)$W$PCT_USED%$X"
@@ -244,8 +355,8 @@ $LINE2 += " $ICON_CTX $(Pct-Color $PCT_USED 70 40)$W$PCT_USED%$X"
 $LINE3 = ''
 if ($COST_FMT -ne '0.00') { $LINE3 += "$COST_C$ICON_COST `$$COST_FMT$X" }
 if ($DUR) { if ($LINE3) { $LINE3 += ' ' }; $LINE3 += "$K$ICON_TIME $DUR$X" }
-$RL5 = Fmt-Rl '5h' $RL5_PCT $RL5_RST
-$RL7 = Fmt-Rl '7d' $RL7_PCT $RL7_RST
+$RL5 = Fmt-Rl '5h' $RL5_PCT $RL5_RST $time5
+$RL7 = Fmt-Rl '7d' $RL7_PCT $RL7_RST $time7
 if ($RL5)   { if ($LINE3) { $LINE3 += ' ' }; $LINE3 += $RL5 }
 if ($RL7)   { if ($LINE3) { $LINE3 += ' ' }; $LINE3 += $RL7 }
 if ($AGENT) { if ($LINE3) { $LINE3 += ' ' }; $LINE3 += "$BY$ICON_AGENT $AGENT$X" }

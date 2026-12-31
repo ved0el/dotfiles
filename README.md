@@ -91,6 +91,10 @@ chezmoi cd                   # open the source repo to commit/push
 
 Shell aliases: `cz`, `cza`, `czd`, `czs`, `cze`, `czra`, `czu`, `czcd`; `..` / `...` / `....`, `lsal` (`ls -al`), `mkcd`, `reload`, `path`, `e` (editor), git `g` `gs` `gl` `gp` `gsw` `glg`, `cat` → bat without line numbers (plain text when piped), `top` → btm, `clc` / `clr` (claude --continue / --resume), `bp` (browser profile, below) — same on zsh and pwsh (+ `which` on pwsh).
 
+- **Claude statusline** keeps what it worked out (account, cache-hit rate, Git state) per session
+  in `~/.cache/claude-statusline` and reads a source again only when it changed, so it can also
+  render every 30 seconds while a session is idle (`statusLine.refreshInterval`). The folder can
+  be deleted at any time.
 - **Usage guard:** at 90% of the 5-hour or the weekly plan limit, Claude is stopped before it starts
   new subagents or workflows and asks you whether to continue; if not, it saves a resume note first.
 - **WSL guard (Windows):** Claude is stopped before it runs `wsl ... $VAR` without `--exec`, which

@@ -55,7 +55,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
 | `dot_config/{yabai,skhd}` / `{komorebi,whkd,yasb}` | tiling WM: macOS / Windows |
 | `dot_claude/`, `.chezmoitemplates/claude-settings.json` | Claude settings (merged), CLAUDE.md (working rules), `rules/desktop.md` (agent-browser/agent-desktop rules, `cli_tools`; Linux also `gui_apps`), `themes/` (`/theme`), statuslines, usage-guard and WSL-guard hooks (`dot_claude/AGENTS.md`) |
 | `dot_local/bin/` | helper scripts (Unix) |
-| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard), `test_clauth_daemon.py` (clauth's daemon set-up, and the retry of part 2's other service units), `test_wsl_guard.py` (the WSL guard) and `test_git_orphans.py` (the git-orphans reaper); the last four run in CI `lint`; repo-only, chezmoi-ignored |
+| `tests/` | `rules_eval.py` (behaviour of the working rules), `test_usage_guard.py` (the usage guard), `test_statusline.py` (the statusline's cache and its renewal of the usage snapshot), `test_clauth_daemon.py` (clauth's daemon set-up, and the retry of part 2's other service units), `test_wsl_guard.py` (the WSL guard) and `test_git_orphans.py` (the git-orphans reaper); the last five run in CI `lint`; repo-only, chezmoi-ignored |
 | `install.ps1` | Windows one-line installer (`irm …/install.ps1 \| iex`; repo-only, chezmoi-ignored) |
 
 ## Profiles & OS
