@@ -25,8 +25,8 @@ gui_apps: false        # essential GUI apps from appList (each OS's own package 
 # is installed by hand. Linux has no list: Tailscale + Brave Origin come from their vendor repos
 # (not in Debian's own apt), set up in run_onchange_after_10-install-packages.sh.tmpl.
 appList:
-  windows: [Tailscale.Tailscale, Brave.Brave, Zen-Team.Zen-Browser, ZedIndustries.Zed, voidtools.Everything, ShareX.ShareX, RamenSoftware.Windhawk]
-  darwin: [tailscale-app, brave-browser, zen]
+  windows: [Tailscale.Tailscale, Brave.Brave, ZedIndustries.Zed, voidtools.Everything, ShareX.ShareX, RamenSoftware.Windhawk]
+  darwin: [tailscale-app, brave-browser]
 # Brave ~ Brave Origin (the paid build without the extras; Linux installs brave-origin itself) with
 # no telemetry. Browser policies set by the `gui_apps` profile on Windows (HKLM) and macOS (defaults).
 # Shields and the privacy features stay. bool = feature switch, int = enum policy.
