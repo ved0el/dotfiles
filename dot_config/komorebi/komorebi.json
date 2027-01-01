@@ -124,11 +124,6 @@
     },
     {
       "kind": "Exe",
-      "id": "Flow.Launcher.exe",
-      "matching_strategy": "Equals"
-    },
-    {
-      "kind": "Exe",
       "id": "acad.exe",
       "matching_strategy": "Equals"
     },
@@ -139,6 +134,18 @@
     }
   ],
   "ignore_rules": [
+    [
+      {
+        "kind": "Exe",
+        "id": "gopeed.exe",
+        "matching_strategy": "Equals"
+      },
+      {
+        "kind": "Class",
+        "id": "FLUTTER_MULTI_WINDOW_WIN32_WINDOW",
+        "matching_strategy": "Equals"
+      }
+    ],
     {
       "kind": "Exe",
       "id": "bash.exe",

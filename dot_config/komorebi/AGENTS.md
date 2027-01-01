@@ -44,10 +44,10 @@ commit (`git log -S`).
   `acad.exe`, `Revit.exe`): their tests size the main window, and a tile overrides that size. No
   `float_rule_placement` is set, so komorebi leaves a floated window's size alone. Revit's main window
   is shown before it gets its title, so `Revit.exe` stays in `object_name_change_applications`.
-- **Gopeed and Flow Launcher float by `Exe`** (`gopeed.exe`, `Flow.Launcher.exe`), not by class:
-  Gopeed's popups carry `FLUTTER_MULTI_WINDOW_WIN32_WINDOW` (any Flutter multi-window app), Flow
-  Launcher's dialogs a per-window `HwndWrapper[Flow.Launcher;;<guid>]`. Tiled, each popup reflowed
-  the workspace.
+- **Gopeed's main window floats, its popups are ignored** (`ignore_rules`: `gopeed.exe` AND class
+  `FLUTTER_MULTI_WINDOW_WIN32_WINDOW`, which any Flutter multi-window app has). A popup makes itself
+  topmost for a moment as it opens; floated, it got a komorebi border that stayed topmost above it and
+  took every click until the focus changed. An ignored window gets no border.
 - **`manage_rules` force-tile what komorebi skips**: Zalo, and aeri (`aeri.exe`, class
   `Window Class`), whose main window was never managed.
 - Get real identifiers from `%TEMP%\komorebi_plaintext.log*` (`hwnd`, `title`, `exe`, `class`).
