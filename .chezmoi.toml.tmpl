@@ -6,7 +6,7 @@
 {{- range $k, $v := . -}}
 {{-   $_ := set $cfg $k $v -}}
 {{- end -}}
-{{- range $old, $new := dict "tools" "cli_tools" "develop" "dev_runtimes" "apps" "gui_apps" "wm" "tiling" "komorebi" "tiling_autostart" "sshd" "ssh_server" "scoopDir" "scoop_dir" "miseDataDir" "mise_data_dir" "serverMonitorSites" "server_monitor_sites" -}}
+{{- range $old, $new := dict "tools" "cli_tools" "develop" "dev_runtimes" "apps" "gui_apps" "wm" "tiling" "komorebi" "tiling_autostart" "sshd" "ssh_server" "scoopDir" "scoop_dir" "miseDataDir" "mise_data_dir" -}}
 {{-   if and (hasKey $ $old) (not (hasKey $ $new)) -}}
 {{-     $_ := set $cfg $new (index $ $old) -}}
 {{-   end -}}
@@ -45,12 +45,6 @@
 {{-     $tiling_autostart = promptBoolOnce $cfg "tiling_autostart" "Start komorebi tiling + whkd at login (no = yasb bar only)" true -}}
 {{-   end -}}
 {{- end -}}
-{{- /* yasb's server monitor (tiling, Windows): this machine's sites, REPLACING .chezmoidata's
-       serverMonitor; empty = those defaults. */ -}}
-{{- $server_monitor_sites := "" -}}
-{{- if and $tiling (eq .chezmoi.os "windows") -}}
-{{-   $server_monitor_sites = promptStringOnce $cfg "server_monitor_sites" "Sites for the yasb server monitor, replacing the defaults (Name=host, comma-separated; empty = defaults)" "" -}}
-{{- end -}}
 [data]
     cli_tools            = {{ $cli_tools }}  # CLI tools via mise
     dev_runtimes         = {{ $dev_runtimes }}  # language runtimes via mise, Claude dev extras
@@ -63,7 +57,6 @@
     ssh_server           = {{ $ssh_server }}  # this box is reached over SSH
     scoop_dir            = {{ $scoop_dir | toToml }}  # Windows: scoop root
     mise_data_dir        = {{ $mise_data_dir | toToml }}  # Windows: where mise installs tools
-    server_monitor_sites = {{ $server_monitor_sites | toToml }}  # Windows + tiling: sites the bar monitors
 {{ if eq .chezmoi.os "windows" }}
 # Windows: run the .ps1 bootstrap via Windows PowerShell 5.1 — ALWAYS. 5.1 lives at a fixed
 # %SystemRoot%\System32\... path that never moves, so it works on a fresh box (no pwsh yet) and

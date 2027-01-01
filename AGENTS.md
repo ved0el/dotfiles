@@ -63,7 +63,7 @@ Render one template: `chezmoi execute-template < <source-file>`.
   false = komorebi/whkd don't autostart, yasb only), `gui_apps` — plus the
   `ssh_server` (bool, Linux + Windows, opt-in per SSH server, never default: this box is an SSH server; only it gets hc (herdr-core), started at boot; Linux also gets Tailscale (as with `gui_apps`) and, without `gui_apps`, the Ovis server; a `gui_apps` box starts the Ovis app at sign-in;
   Windows also pwsh's MSI at its fixed path and scoop `no_junction`. Nothing else comes back after a reboot but clauth's daemon (`cli_tools`, Tools -> clauth): the user runs `clc` / `clr`, and
-  Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoop_dir`/`mise_data_dir` and, with `tiling` on Windows, `server_monitor_sites` (yasb, `dot_config/yasb/AGENTS.md`) — are prompted by
+  Remote Control reconnects by itself for a conversation that had it on), the Windows strings `scoop_dir`/`mise_data_dir` — are prompted by
   `chezmoi init` (`.chezmoi.toml.tmpl` → `~/.config/chezmoi/chezmoi.toml`, which overrides
   `.chezmoidata.yaml`). `apply` never re-prompts: re-run `init` or edit that file.
 - Keys are named for what they install (`cli_tools`, `gui_apps`, ...). A config with the pre-rename keys makes `apply` stop

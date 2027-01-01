@@ -1,6 +1,6 @@
 {{- /* A config that still holds a pre-rename key has not been through `chezmoi init`: stop here
        instead of quietly applying the default profile. `init` itself never reads this file. */ -}}
-{{- range $old := list "tools" "develop" "apps" "wm" "komorebi" "sshd" "scoopDir" "miseDataDir" "serverMonitorSites" -}}
+{{- range $old := list "tools" "develop" "apps" "wm" "komorebi" "sshd" "scoopDir" "miseDataDir" -}}
 {{-   if hasKey $ $old -}}
 {{-     fail (printf "chezmoi.toml still has the old key %q: run `chezmoi init` once, then apply again" $old) -}}
 {{-   end -}}

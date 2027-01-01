@@ -8,7 +8,8 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
 ## Shape & colour
 - `style: "adaptive"`: two islands (left / right) hanging off a 3px rail. The centre group is empty
   on both bars: a launcher with its own dock (installed by hand) lists the open apps and what is
-  playing. The old taskbar, visualizer and media widgets are in git history. Shape is
+  playing. The old taskbar, visualizer, media,
+  weather, system-readout and server-monitor widgets are in git history. Shape is
   `-qproperty-*` on `.yasb-bar.adaptive` (leading dash; set a property back to its default
   instead of deleting it — Qt keeps a deleted qproperty until restart). No DWM blur: it would
   blur the transparent gaps too.
@@ -36,14 +37,10 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
   become Tahoma. The wiki CSS says `"JetBrainsMono NFP"` — always map it to the variable. Check
   with yasb's bundled PyQt6 (`QFontInfo(QFont(name)).family()`, from a Python of the same minor
   version); a new Qt process sees a font scoop just installed, a running yasb only after `yasbc reload`.
-- Segoe has no weather set: open_meteo uses sun `E706` / moon `E708` / cloud `E753` / bolt `E945`.
-  Its icon keys are `sunnyDay clearNight cloudyDay/Night rainyDay/Night drizzleDay/Night
-  snowyDay/Night foggyDay/Night thunderstormDay/Night default` (extra keys fail validation).
 - Layout icons: one solid Material set (`F056E F0576 F056A F0570 F0569 F056B F0575 F056C F0574`,
   tiling `F0640`, monocle/max `F0764`, float `F0136`, pause `F03E5`); the menu's icon column has a
   fixed width so labels align.
-- One Mocha colour per widget icon; all labels share `--text`. Secondary readouts colour icon AND
-  value (server green, cpu sapphire, ram maroon, disk peach); wifi/volume colour the icon only.
+- One Mocha colour per widget icon; all labels share `--text`. Wifi/volume colour the icon only.
 - Before picking a codepoint, render candidates (Qt for Nerd glyphs; GDI+ can't draw them).
 
 ## Popups
@@ -60,7 +57,7 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
   title text 20.5. Odd ink can only reach x.0 — 0.5px is the floor.
 - Vertical padding moves ink by HALF the value (active-window icon: `padding-top: 2px` = +1px).
 - A glyph in `<span class='icon'>` takes `.icon`'s size/colour, not `.label`'s. Some widgets
-  (cpu/memory/wifi) strip the space after a span — put gaps in CSS padding, not in the label.
+  (wifi) strip the space after a span — put gaps in CSS padding, not in the label.
 - A clock label takes ONE strftime placeholder; a second `{...}` renders literally.
 
 ## Widget gotchas
@@ -87,9 +84,6 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
   click; the first show of a fresh process takes about a second.
 - A custom widget's `run_cmd` is split on spaces and each piece passed as it is (quotes stay in the
   argument), so it holds no quoted path: `pwsh ... -Command & $HOME/...` lets pwsh expand the home.
-- `server_monitor` hosts = the box's prompted string `server_monitor_sites` (`Name=host, ...`), which
-  REPLACES `.chezmoidata.yaml` `serverMonitor` (name -> host); empty = those defaults.
-- Grouper starts collapsed; `exclude_widgets: []` hides every child until the chevron is clicked.
 
 ## Restart traps
 - Changing a label's STRUCTURE (adding/removing a span) needs a reload.

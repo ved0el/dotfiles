@@ -74,11 +74,6 @@ existing scoop/mise elsewhere is kept, not moved.
 Answers are stored in `~/.config/chezmoi/chezmoi.toml`. To change them:
 `chezmoi init --prompt`, then `chezmoi apply`.
 
-Per-machine list: the sites yasb's server monitor checks (`tiling`, Windows). Defaults in
-`.chezmoidata.yaml` `serverMonitor`; `init` asks for this machine's own list as
-`Home NAS=nas.lan, GitHub=github.com`, which REPLACES the defaults (empty = defaults). Change later
-with `czi --prompt` (`chezmoi init`), then `cza` and `yasbc reload`.
-
 ## Daily use
 
 ```sh
