@@ -1,12 +1,14 @@
 # AGENTS.md — yasb bar ("Mocha Islands"): shape, icons, popups, sizing
 
 Scoped to `dot_config/yasb/` (komorebi/whkd: `dot_config/komorebi/AGENTS.md`). `config.yaml.tmpl`
-holds widgets and icon codepoints, `styles.css.tmpl` the look, `assets/` the taskbar mark PNGs.
+holds widgets and icon codepoints, `styles.css.tmpl` the look.
 yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The previous Nerd-Font
 "glass" bar lives in git history before this rework — don't restore its rules from memory.
 
 ## Shape & colour
-- `style: "adaptive"`: three islands (left / centre / right) hanging off a 3px rail. Shape is
+- `style: "adaptive"`: two islands (left / right) hanging off a 3px rail. The centre group is empty
+  on both bars: a launcher with its own dock (installed by hand) lists the open apps and what is
+  playing. The old taskbar, visualizer and media widgets are in git history. Shape is
   `-qproperty-*` on `.yasb-bar.adaptive` (leading dash; set a property back to its default
   instead of deleting it — Qt keeps a deleted qproperty until restart). No DWM blur: it would
   blur the transparent gaps too.
@@ -49,21 +51,13 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
   the bar rules, then a short "Customisations" block for what the wiki gets wrong here (font
   names, Segoe glyphs drawn with a Nerd font, ClearType fringes on dark-on-white buttons).
 - Exceptions rewritten in the control-center language (`rgba(32,32,32,.6)`, 16px gutters,
-  hairline dividers, `#47AFF5` active): `.media-menu`, and the clauth popup (a WPF window,
-  `scripts/clauth-menu.ps1`, drawn in the same language: acrylic, Segoe UI, segmented tabs).
+  hairline dividers, `#47AFF5` active): the clauth popup (a WPF window, `scripts/clauth-menu.ps1`:
+  acrylic, Segoe UI, segmented tabs).
 - Wiki source: `git clone https://github.com/amnweb/yasb.wiki.git`, `widgets/(Widget)-*.md`.
-
-## Taskbar
-- Status mark per app = bottom-centred `background-image` PNG (`assets/taskbar-*.png`: 6x3 dot
-  running, 12x3 accent pill focused/hovered, 12x3 red flashing); a border always spans the whole
-  button. Pinned-not-running = no mark. Redraw the PNGs if the accent changes.
-- Size the button for EVERY state (`.app-container`, `.running`, `.grouped`, `.foreground`) — the
-  base `.foreground { padding: 0 16px }` otherwise widens it — and reset `background-color` on
-  `:hover`. `.taskbar-widget` drops the generic `.widget` margin, or 20px icons lose their bottom.
 
 ## Size & alignment (measure ink, never trust `font-size`)
 - Bar 42px, rail 3 → island rows 0..41, centre 20.5. Measured: home 20, layout 20.5, ws dots 20.5,
-  app icon 20, title text 20.5. Odd ink can only reach x.0 — 0.5px is the floor.
+  title text 20.5. Odd ink can only reach x.0 — 0.5px is the floor.
 - Vertical padding moves ink by HALF the value (active-window icon: `padding-top: 2px` = +1px).
 - A glyph in `<span class='icon'>` takes `.icon`'s size/colour, not `.label`'s. Some widgets
   (cpu/memory/wifi) strip the space after a span — put gaps in CSS padding, not in the label.
@@ -73,7 +67,6 @@ yasb 2.0.8; `yasbc reload` after a structural change (CSS hot-reloads). The prev
 - Notifications: left = yasb menu (DND toggle + clear-all live in its header; no DND callback
   exists), right = Windows Notification Center. Its `default` icon (`EA8F`) is reused in the empty
   menu, which the wiki CSS draws with a Nerd font — overridden to Segoe.
-- Taskbar `monitor_exclusive: true`: each bar lists only the windows on its own monitor.
 - `agents_usage` ("Agents Usage", custom widget, primary bar) replaces yasb's `claude_usage`, which
   sees only the signed-in account and polls a rate-limited endpoint. `scripts/clauth-status.ps1`
   reads `clauth status --json` (clauth's cached usage: no fetch, no quota), keeps a copy in

@@ -8,9 +8,9 @@ komorebi:
   reload_command: 'powershell.exe -NoProfile -WindowStyle Hidden -Command "komorebic stop --whkd; Wait-Process komorebi,whkd -Timeout 10 -ErrorAction SilentlyContinue; komorebic-no-console start --whkd"'
 
 bars:
-  # "Mocha Islands": style "adaptive" hangs the left, centre and right groups off a thin top
-  # rail as three islands. Shape and colour live in styles.css (.yasb-bar.adaptive). No DWM
-  # blur: it would also blur the transparent gaps between islands.
+  # "Mocha Islands": style "adaptive" hangs the left and right groups off a thin top rail as two
+  # islands; the centre is empty. Shape and colour live in styles.css (.yasb-bar.adaptive). No DWM
+  # blur: it would also blur the transparent gap between the islands.
   primary-bar:
     enabled: true
     screens: ["primary"]
@@ -40,8 +40,7 @@ bars:
       right: 0
     widgets:
       left: ["home","komorebi_active_layout","komorebi_workspaces","active_window"]
-      # Centre: open apps, then the visualizer and the track title (both hide when nothing plays).
-      center: ["taskbar","audio_visualizer","media"]
+      center: []
       right: ["agents_usage","systray","open_meteo","language","clock","notifications","control_center"]
 
   secondary-bar:
@@ -73,7 +72,7 @@ bars:
       right: 0
     widgets:
       left: ["home","komorebi_active_layout","komorebi_workspaces","active_window"]
-      center: ["taskbar","audio_visualizer","media"]
+      center: []
       right: ["whkd","system_info","wifi","volume_text","clock","notifications","control_center"]
 
 widgets:
@@ -176,33 +175,6 @@ widgets:
       max_length: 48
       max_length_ellipsis: "…"
 
-  # Center (primary): open apps
-  taskbar:
-    type: "yasb.taskbar.TaskbarWidget"
-    options:
-      icon_size: 20
-      tooltip: true
-      show_only_visible: true
-      strict_filtering: true
-      monitor_exclusive: true
-      hide_empty: true
-      grouping:
-        enabled: true
-        show_count: false
-      animation:
-        enabled: true
-        duration: 200
-      preview:
-        enabled: true
-        width: 200
-        delay: 400
-        padding: 8
-        margin: 8
-        blur: true
-        peek: true
-      title_label:
-        enabled: false
-
   # Right widgets (primary bar). Icons are Segoe Fluent codepoints (the native Windows set).
   systray:
     type: "yasb.systray.SystrayWidget"
@@ -228,29 +200,6 @@ widgets:
         direction: "down"
         offset_top: 6
         offset_left: 0
-
-  audio_visualizer:
-    type: "yasb.audio_visualizer.AudioVisualizerWidget"
-    options:
-      style: bars
-      height: 14
-      smoothness: 80
-      sensitivity: 50
-      auto_gain: true
-      framerate: 30
-      freq_min: 500
-      freq_max: 12000
-      hide_idle: true
-      hide_idle_after: 3000
-      channels: stereo
-      mono_option: average
-      reverse: false
-      mirror: true
-      edge_fade: 0
-      bars:
-        count: 8
-        width: 2
-        gap: 3
 
   open_meteo:
     type: "yasb.open_meteo.OpenMeteoWidget"
@@ -451,61 +400,6 @@ widgets:
           button_menu_icon: ""
       callbacks:
         on_left: "toggle_menu"
-
-  # Now playing: scrolling title over the blurred-down album cover (no buttons on the bar);
-  # left click opens the media popup (cover, transport, progress), right click plays/pauses.
-  media:
-    type: "yasb.media.MediaWidget"
-    options:
-      label: "{title}{s}{artist}"
-      label_alt: "{title}"
-      separator: " - "
-      hide_empty: true
-      callbacks:
-        on_left: "toggle_media_menu"
-        on_middle: "do_nothing"
-        on_right: "toggle_play_pause"
-      max_field_size:
-        label: 28
-        label_alt: 40
-      show_thumbnail: true
-      thumbnail_alpha: 150
-      thumbnail_padding: 10
-      thumbnail_corner_radius: 4
-      symmetric_corner_radius: true   # round all four corners (default rounds one side only)
-      controls_only: false
-      controls_hide: true
-      media_menu:
-        blur: true
-        round_corners: true
-        round_corners_type: "small"
-        border_color: "System"
-        alignment: "center"
-        direction: "down"
-        offset_top: 6
-        offset_left: 0
-        thumbnail_corner_radius: 6
-        thumbnail_size: 110
-        max_title_size: 60
-        max_artist_size: 50
-        show_source: true
-      media_menu_icons:
-        play: ""
-        pause: ""
-        prev_track: ""
-        next_track: ""
-        mute: ""
-        unmute: ""
-      scrolling_label:
-        enabled: true
-        update_interval_ms: 33
-        style: "bounce-ease"
-        separator: "     "
-        label_padding: 1
-        always_scroll: false
-        ease_slope: 20
-        ease_pos: 0.8
-        ease_min: 0.5
 
   # Claude Code plan usage — reads the local Claude Code OAuth token, no extra key.
   # Agents Usage: the usage of every account clauth manages (mise tool, cli_tools); it replaces

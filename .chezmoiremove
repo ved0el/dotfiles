@@ -7,3 +7,5 @@
 .local/state/nvd-rules-review
 # The komorebi bar's config (yasb is the bar; nothing started komorebi-bar).
 .config/komorebi/komorebi.bar.json
+# The yasb taskbar widget's status marks (the bar has no centre group any more).
+.config/yasb/assets
